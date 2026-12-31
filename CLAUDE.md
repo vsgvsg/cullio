@@ -60,7 +60,8 @@ Tests and app use separate scratch paths, so they can run in parallel.
 
 - A focused sidebar list takes letter, arrow and Return keys before menu shortcuts see them, hence the key monitor
   in `ReviewAction`.
-- SwiftUI's slider is not an `NSSlider`, so the key monitor learns about its focus from `isSliderFocused`.
+- SwiftUI's slider is not an `NSSlider`, so the key monitor learns about its focus from `isSliderFocused`. It
+  passes the arrow keys on itself, because menu shortcuts come before the focused view, except for a list.
 - The same SDK stamp of 26 makes a toolbar `Menu` invisible to accessibility, whatever its modifiers. Whatever is in one
   must also be in the menu bar, as in View > Filter.
 - `ContentView` must show results through a single branch. With one per phase, every scan rebuilds the window.

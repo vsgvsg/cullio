@@ -59,10 +59,14 @@ enum ReviewAction: CaseIterable {
     private static func handle(_ event: NSEvent, model: LibraryModel) -> Bool {
         guard event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
               let character = event.charactersIgnoringModifiers?.lowercased().first,
-              let action = allCases.first(where: { $0.key.character == character }),
-              // With a section selected or an alert open, the keys keep their usual meaning.
-              model.selectedGroup != nil, model.message == nil,
-              !(model.isSliderFocused && (action == .previousShot || action == .nextShot)),
+              let action = allCases.first(where: { $0.key.character == character }) else { return false }
+        if model.isSliderFocused, action == .previousShot || action == .nextShot {
+            // Straight to the slider, or the menu's shortcuts would take the arrow keys.
+            event.window?.sendEvent(event)
+            return true
+        }
+        // With a section selected or an alert open, the keys keep their usual meaning.
+        guard model.selectedGroup != nil, model.message == nil,
               !(event.window?.firstResponder is NSText) else { return false }
         if model.canReview, !event.isARepeat || action.repeats { action.perform(on: model) }
         return true

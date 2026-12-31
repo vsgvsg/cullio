@@ -35,7 +35,7 @@ enum SidebarItem: Hashable {
 @MainActor @Observable
 final class LibraryModel {
     enum Phase: Equatable {
-        case welcome, denied
+        case welcome, waitingForAccess, denied
         case scanning(done: Int, total: Int)
         case results
     }
@@ -100,7 +100,7 @@ final class LibraryModel {
 
     // MARK: Session
 
-    /// Brings back the last session, then looks for changes if Cullio may already read the photos.
+    /// Brings back the last session and looks for changes. Only a first launch waits for the user to start a scan.
     func start() {
         guard !hasStarted else { return }
         if let sessionURL, let session = Session.load(from: sessionURL) { restore(session) }
@@ -110,10 +110,17 @@ final class LibraryModel {
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.save() }
         }
-        guard source.hasAccess else { return }
-        if hasScanned { phase = .results }
-        namePlaces()
-        scan()
+        guard source.hasAccess || hasScanned else { return }
+        Task {
+            // macOS forgets the permission when an ad hoc signed app is rebuilt.
+            if !source.hasAccess {
+                phase = .waitingForAccess
+                guard await source.requestAccess() else { phase = .denied; return }
+            }
+            if hasScanned { phase = .results }
+            namePlaces()
+            scan()
+        }
     }
 
     private func restore(_ session: Session) {
@@ -167,6 +174,7 @@ final class LibraryModel {
         }
     }
 
+    var showsResults: Bool { hasScanned && (phase == .results || isScanning) }
     var isScanning: Bool { if case .scanning = phase { true } else { false } }
 
     func scan() {

@@ -6,8 +6,8 @@ struct ContentView: View {
 
     var body: some View {
         content
-            // The title says what is selected; before a scan there is nothing to say.
-            .toolbar(removing: model.hasScanned ? nil : .title)
+            // The title says what is selected; without results there is nothing to say.
+            .toolbar(removing: model.showsResults ? nil : .title)
             .alert(model.message ?? "", isPresented: Binding(
                 get: { model.message != nil }, set: { if !$0 { model.message = nil } }
             )) { Button("OK") {} }
@@ -24,6 +24,9 @@ struct ContentView: View {
             } actions: {
                 Button("Scan Photos") { model.scan() }.buttonStyle(.glassProminent).controlSize(.large)
             }
+        case .waitingForAccess:
+            ContentUnavailableView("Waiting for Access to Your Photos", systemImage: "photo.stack",
+                                   description: Text("Your last results are saved. Allow access to continue where you left off."))
         case .denied:
             ContentUnavailableView {
                 Label("Cullio Can't See Your Photos", systemImage: "lock")

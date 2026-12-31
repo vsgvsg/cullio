@@ -1,0 +1,77 @@
+# Cullio
+
+macOS app that groups similar shots in the Apple Photos library, suggests the best, compares them side by side
+and deletes the rejected ones. SwiftUI, PhotoKit, Vision, Core Location; no third-party code. Needs macOS 26+.
+See `README.md` for user-facing behavior, shortcuts, privacy and where data is stored. Keep it current.
+
+## Commands
+
+    scripts/test.sh          # tests (use this, not plain `swift test`)
+    scripts/build-app.sh     # builds and signs build/Cullio.app
+    open build/Cullio.app
+
+Before rebuilding the bundle, check the app isn't open: `pgrep -f build/Cullio.app/Contents/MacOS`. If it is, ask
+the user to quit it; don't kill it. To only compile: `swift build -c release --product Cullio --scratch-path .build/app`.
+Tests and app use separate scratch paths, so they can run in parallel.
+
+## Toolchain: Command Line Tools only, no Xcode
+
+- `@State` and `#Preview` don't compile: their macro plugin ships with Xcode. Use the `@Observable` `LibraryModel`,
+  or `@StateObject` for view-local state.
+- `scripts/test.sh` passes the plugin path that the Testing macros need.
+- SwiftPM stamps the deployment target as the SDK version, and macOS picks the app's look from it. Targeting below
+  26 silently turns Liquid Glass off.
+- There is no signing certificate, so builds are signed ad hoc and macOS may ask for Photos access after each rebuild.
+
+## Layout
+
+- `Sources/CullioCore`: logic without UI, covered by tests. `LibraryScanner` runs the pipeline:
+  `PhotoSource` > `Grouper` > `Analyzer` (Vision, cached by `AnalysisCache`) > `Scorer` > `ShotGroup`.
+  `DateSection` builds the year > month > day > place tree. `PlaceNamer` looks up place names.
+- `Sources/Cullio`: the app. `LibraryModel` holds all state, `Session` saves it, `ReviewAction` defines the
+  single-key shortcuts for both the menu and the key monitor.
+
+## Rules for deletion
+
+- Only approved groups are deleted from, and any change to a group's decisions revokes its approval.
+- A group keeps at least one photo unless the user explicitly chose Reject All (`rejectAll`).
+- `DeletionPlan` checks again right before deleting. If a group's keepers have vanished, nothing in it is deleted.
+- Favorites win and start out kept. Only Reject All or the user's own choice rejects them.
+- Matching is cautious on purpose: missing a match is better than grouping different photos.
+
+## Decisions
+
+- Photos never leave the Mac. The app is sandboxed with no network entitlement; don't add one. Never allow PhotoKit
+  network access (iCloud downloads).
+- Place names are the one exception. PhotoKit on macOS has only coordinates, and the user chose Apple's online
+  geocoder over a bundled city list. Send only `MapCell` centers (about 500 m), once per cell. `CLGeocoder` works
+  without the network entitlement.
+- `CLGeocoder` is deprecated, but MapKit's replacement has no neighborhood names except through deprecated API.
+- Follow Apple's own apps, Mail in particular: the title shows the selection (date, then place and time), never the
+  app name; sidebar rows use plain `Label` icons; actions are in the toolbar.
+
+## Gotchas
+
+- A focused sidebar list takes letter, arrow and Return keys before menu shortcuts see them, hence the key monitor
+  in `ReviewAction`.
+- `DateSection.ID` must not depend on the place name. If a selected row's section changes identity, the list leaves
+  a stale highlight.
+- Raise `AnalysisCache.File.currentVersion` whenever `Analyzer` measures something differently.
+- New `Session` fields must be optional, or existing users' saved decisions fail to load.
+- Vision feature print distances here: variants of one shot are mostly under 0.25, and different scenes start around
+  0.30. That was measured on wallpapers, not real snapshots.
+
+## Trying the UI without the Photos library
+
+Never test against the user's real library. Use a folder of images, whose modification dates count as capture dates:
+
+    CULLIO_FOLDER=/path/to/images .build/app/release/Cullio
+
+It scans on launch, saves no session, and "deletes" into a `Deleted` subfolder, so use copies. Capture the window
+with `screencapture -l <window id>`.
+
+## Not verified yet
+
+- Deleting through PhotoKit from the real library.
+- Eye-openness scoring on real faces; the thresholds in `Analyzer.eyeOpenness` are estimates.
+- Bursts appear as one photo, and videos are ignored. How PhotoKit deletes single burst members is unknown.

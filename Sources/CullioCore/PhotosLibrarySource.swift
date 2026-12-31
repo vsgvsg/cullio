@@ -5,10 +5,13 @@ import Photos
 public struct PhotosLibrarySource: PhotoSource {
     public init() {}
 
+    public var hasAccess: Bool { Self.allows(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
     public func requestAccess() async -> Bool {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        return status == .authorized || status == .limited
+        Self.allows(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
+
+    private static func allows(_ status: PHAuthorizationStatus) -> Bool { status == .authorized || status == .limited }
 
     public func shots(since date: Date?) async throws -> [ShotInfo] {
         let options = PHFetchOptions()

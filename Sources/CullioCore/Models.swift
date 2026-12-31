@@ -2,7 +2,7 @@ import Foundation
 import Vision
 
 /// Library metadata for one photo, available without decoding the image.
-public struct ShotInfo: Identifiable, Hashable, Sendable {
+public struct ShotInfo: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let date: Date
     public let modified: Date?
@@ -62,7 +62,7 @@ public struct ShotAnalysis: Codable, Sendable {
 }
 
 /// A shot's score relative to the rest of its group. All values are 0...1.
-public struct ShotScore: Hashable, Sendable {
+public struct ShotScore: Codable, Hashable, Sendable {
     public var total: Double
     public var sharpness: Double?
     public var aesthetics: Double?
@@ -71,7 +71,7 @@ public struct ShotScore: Hashable, Sendable {
     public var resolution: Double
 }
 
-public struct ScoredShot: Identifiable, Hashable, Sendable {
+public struct ScoredShot: Identifiable, Codable, Hashable, Sendable {
     public let info: ShotInfo
     public let score: ShotScore
     public var id: String { info.id }

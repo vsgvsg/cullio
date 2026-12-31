@@ -1,8 +1,9 @@
+import AppKit
 import CullioCore
 import Foundation
 import SwiftUI
 
-enum ScanRange: String, CaseIterable, Identifiable {
+enum ScanRange: String, Codable, CaseIterable, Identifiable {
     case month = "Last 30 Days", year = "Last Year", all = "All Photos"
     var id: Self { self }
     var since: Date? {
@@ -14,7 +15,7 @@ enum ScanRange: String, CaseIterable, Identifiable {
     }
 }
 
-enum Similarity: String, CaseIterable, Identifiable {
+enum Similarity: String, Codable, CaseIterable, Identifiable {
     case strict = "Nearly Identical", normal = "Similar", loose = "Loosely Similar"
     var id: Self { self }
     var threshold: Double {
@@ -40,13 +41,18 @@ final class LibraryModel {
     private var placeTask: Task<Void, Never>?
     private var scanTask: Task<Void, Never>?
     private var rescanTask: Task<Void, Never>?
+    /// Nil when sessions aren't saved, as for a demo folder.
+    private let sessionURL: URL?
+    private var saveTask: Task<Void, Never>?
+    private var hasStarted = false
 
     var phase = Phase.welcome
-    var range = ScanRange.month
+    var range = ScanRange.month { didSet { saveSoon() } }
     /// Seconds. Changing it scans again once the slider rests; finished analyses are cached, so that is quick.
     var window: TimeInterval = 60 {
         didSet {
-            guard window != oldValue, hasScanned else { return }
+            saveSoon()
+            guard window != oldValue, hasScanned, hasStarted else { return }
             rescanTask?.cancel()
             rescanTask = Task {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -54,19 +60,20 @@ final class LibraryModel {
             }
         }
     }
-    var similarity = Similarity.normal
-    var includeDocuments = false
+    var similarity = Similarity.normal { didSet { saveSoon() } }
+    var includeDocuments = false { didSet { saveSoon() } }
 
     /// Whether there are results to show, even if a new scan is running.
     private(set) var hasScanned = false
-    var groups: [ShotGroup] = []
-    var collapsed: Set<DateSection.ID> = []
+    var groups: [ShotGroup] = [] { didSet { saveSoon() } }
+    var collapsed: Set<DateSection.ID> = [] { didSet { saveSoon() } }
     private var placeNames: [MapCell: String] = [:]
     var photoCount = 0
     var skippedCount = 0
     var selection: ShotGroup.ID? {
         didSet {
             guard selection != oldValue else { return }
+            saveSoon()
             resetCandidate()
             // Approving moves on to the next group, which may be in a collapsed section.
             if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group, place: placeLabel)) }
@@ -83,14 +90,64 @@ final class LibraryModel {
     init() {
         if let folder = ProcessInfo.processInfo.environment["CULLIO_FOLDER"] {
             source = FolderSource(folder: URL(filePath: folder))
+            sessionURL = nil
             range = .all
             scanner = LibraryScanner(source: source, cache: AnalysisCache(url: nil))
             placeNamer = PlaceNamer(url: nil)
         } else {
             source = PhotosLibrarySource()
+            sessionURL = Session.defaultURL
             scanner = LibraryScanner(source: source, cache: AnalysisCache(url: AnalysisCache.defaultURL))
             placeNamer = PlaceNamer(url: PlaceNamer.defaultURL)
         }
+    }
+
+    // MARK: Session
+
+    /// Brings back the last session, then looks for changes if Cullio may already read the photos.
+    func start() {
+        guard !hasStarted else { return }
+        if let sessionURL, let session = Session.load(from: sessionURL) { restore(session) }
+        hasStarted = true
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.save() }
+        }
+        guard source.hasAccess else { return }
+        if hasScanned { phase = .results }
+        namePlaces()
+        scan()
+    }
+
+    private func restore(_ session: Session) {
+        range = session.range
+        window = session.window
+        similarity = session.similarity
+        includeDocuments = session.includeDocuments
+        groups = session.groups
+        photoCount = session.photoCount
+        skippedCount = session.skippedCount
+        selection = session.selection
+        collapsed = session.collapsed
+        hasScanned = session.hasScanned
+    }
+
+    /// Saves within a second, so a run of changes is written once.
+    private func saveSoon() {
+        guard hasStarted, sessionURL != nil, saveTask == nil else { return }
+        saveTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            save()
+        }
+    }
+
+    private func save() {
+        saveTask = nil
+        guard let sessionURL else { return }
+        // If this fails, the next launch falls back to the previous session.
+        try? Session(range: range, window: window, similarity: similarity, includeDocuments: includeDocuments,
+                     hasScanned: hasScanned, groups: groups, photoCount: photoCount, skippedCount: skippedCount,
+                     collapsed: collapsed, selection: selection).save(to: sessionURL)
     }
 
     // MARK: Scanning
@@ -209,7 +266,11 @@ final class LibraryModel {
     }
 
     func approveAll() {
-        for index in groups.indices { groups[index].setApproved(true) }
+        groups = groups.map { group in
+            var group = group
+            group.setApproved(true)
+            return group
+        }
     }
 
     private func update(_ change: (inout ShotGroup) -> Void) {

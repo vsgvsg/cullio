@@ -11,7 +11,7 @@ and runs on macOS 15 or later.
 
 This needs only the Xcode Command Line Tools. `scripts/test.sh` runs the tests.
 
-macOS asks for Photos access on the first scan. The default ad hoc signature changes when the code does,
+macOS asks for Photos access on the first scan. After that, Cullio scans by itself at launch. The default ad hoc signature changes when the code does,
 so macOS may ask again after a rebuild. Set `CODESIGN_IDENTITY` to a certificate name to avoid that.
 
 To try it without your Photos library, point it at a folder of images. "Deleting" then moves files into a
@@ -40,7 +40,16 @@ One thing does go online: place names in the sidebar. PhotoKit only provides coo
 geocoder (`CLGeocoder`), which macOS contacts on its behalf. It sends coordinates rounded to about 500 m, once per
 area, at no more than about 50 a minute. Offline, the sidebar shows coordinates instead.
 
-Place names and measurements are cached in the app's sandbox container.
+## Where data is stored
+
+Everything is in the app's sandbox container, `~/Library/Containers/local.cullio.app/Data/Library`:
+
+- `Application Support/Cullio/session.plist`: settings, the last results and your decisions
+- `Caches/Cullio/analysis.plist`: measurements for each photo
+- `Caches/Cullio/places.json`: place names
+
+At launch Cullio shows the last session and checks the library for changes. Quit it and delete these files to start
+over; your photos are not affected.
 
 ## Limits
 

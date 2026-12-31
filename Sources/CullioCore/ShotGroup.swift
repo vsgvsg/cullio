@@ -2,7 +2,7 @@ import Foundation
 
 /// Similar shots plus the decision about which to keep.
 /// Invariant: at least one shot is always kept.
-public struct ShotGroup: Identifiable, Hashable, Sendable {
+public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     /// In capture order.
     public let shots: [ScoredShot]
     /// What the scoring suggested, regardless of later user choices.

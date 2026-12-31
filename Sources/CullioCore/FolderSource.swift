@@ -8,6 +8,7 @@ public struct FolderSource: PhotoSource {
 
     public init(folder: URL) { self.folder = folder }
 
+    public var hasAccess: Bool { true }
     public func requestAccess() async -> Bool { true }
 
     public func shots(since date: Date?) async throws -> [ShotInfo] {

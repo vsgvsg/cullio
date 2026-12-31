@@ -2,10 +2,10 @@ import Foundation
 
 /// A year, month, day or place of groups, nested in that order. Places contain the groups.
 public struct DateSection: Identifiable, Hashable, Sendable {
-    public enum Level: Hashable, Sendable, CaseIterable { case year, month, day, place }
+    public enum Level: String, Codable, Hashable, Sendable, CaseIterable { case year, month, day, place }
 
     /// The level matters: January 1 starts a year, a month and a day at the same instant.
-    public struct ID: Hashable, Sendable {
+    public struct ID: Codable, Hashable, Sendable {
         public let level: Level
         /// For a place, the start of its day.
         public let start: Date

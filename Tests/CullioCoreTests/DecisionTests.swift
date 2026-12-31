@@ -90,6 +90,17 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         #expect(!g.isApproved)
         #expect(g.rejects.map(\.id) == ["a"])
     }
+    @Test func decisionsSurviveSavingAndRescanning() throws {
+        let fresh = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        var decided = fresh
+        decided.makeBest("c")
+        decided.setApproved(true)
+        let restored = try PropertyListDecoder().decode(ShotGroup.self, from: PropertyListEncoder().encode(decided))
+        #expect(restored == decided)
+        var rescanned = fresh
+        rescanned.adoptDecisions(from: restored)
+        #expect(rescanned == decided)
+    }
     @Test func onlyApprovedGroupsAreDeleted() {
         var approved = group([("a", 0.9), ("b", 0.1)])
         approved.setApproved(true)

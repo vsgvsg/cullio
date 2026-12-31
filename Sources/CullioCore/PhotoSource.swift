@@ -3,6 +3,8 @@ import Foundation
 
 /// Where photos come from. Every method is safe to call from any thread.
 public protocol PhotoSource: Sendable {
+    /// Whether photos can be read now, without asking the user.
+    var hasAccess: Bool { get }
     func requestAccess() async -> Bool
     /// Photos taken since `date`, or all of them, oldest first.
     func shots(since date: Date?) async throws -> [ShotInfo]

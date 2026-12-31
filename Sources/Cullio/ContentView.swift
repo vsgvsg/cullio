@@ -10,7 +10,7 @@ struct ContentView: View {
             .alert(model.message ?? "", isPresented: Binding(
                 get: { model.message != nil }, set: { if !$0 { model.message = nil } }
             )) { Button("OK") {} }
-            .task { if model.source is FolderSource { model.scan() } }
+            .task { model.start() }
     }
 
     @ViewBuilder private var content: some View {

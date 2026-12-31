@@ -4,6 +4,8 @@ A macOS app that finds similar shots in your Apple Photos library, suggests the 
 side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision, Core Location)
 and runs on macOS 26 or later.
 
+![Cullio comparing two shots of the same church, with the suggested best on the left](docs/screenshot.webp)
+
 ## Build and run
 
     scripts/build-app.sh

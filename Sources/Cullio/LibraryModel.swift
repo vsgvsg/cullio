@@ -105,6 +105,7 @@ final class LibraryModel {
         guard !hasStarted else { return }
         if let sessionURL, let session = Session.load(from: sessionURL) { restore(session) }
         hasStarted = true
+        ReviewAction.installKeyMonitor(for: self)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.save() }
@@ -261,6 +262,8 @@ final class LibraryModel {
         }
         return nil
     }
+
+    var canReview: Bool { selectedGroup != nil && phase == .results && message == nil && !isDeleting }
 
     var heading: Heading? {
         if let selectedGroup { return Heading(group: selectedGroup, place: placeLabel(selectedGroup)) }

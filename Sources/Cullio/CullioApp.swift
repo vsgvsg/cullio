@@ -32,15 +32,12 @@ struct ReviewCommands: Commands {
     var body: some Commands {
         CommandMenu("Review") {
             Group {
-                Button("Previous Shot") { model.moveCandidate(by: -1) }.keyboardShortcut(.leftArrow, modifiers: [])
-                Button("Next Shot") { model.moveCandidate(by: 1) }.keyboardShortcut(.rightArrow, modifiers: [])
-                Button("Keep or Reject Shot") { model.toggleKeep(model.candidateID) }.keyboardShortcut("k", modifiers: [])
-                Button("Make Shot the Best") { model.makeBest(model.candidateID) }.keyboardShortcut("b", modifiers: [])
-                Button("Zoom") { model.isZoomed.toggle() }.keyboardShortcut("z", modifiers: [])
-                Divider()
-                Button("Approve Group") { model.toggleApproval() }.keyboardShortcut(.return, modifiers: [])
+                ForEach(ReviewAction.allCases, id: \.self) { action in
+                    if action == .approve { Divider() }
+                    Button(action.title) { action.perform(on: model) }.keyboardShortcut(action.key, modifiers: [])
+                }
             }
-            .disabled(model.selectedGroup == nil || model.phase != .results || model.message != nil)
+            .disabled(!model.canReview)
             Button("Approve All Groups") { model.approveAll() }
                 .disabled(model.groups.isEmpty || model.phase != .results || model.isDeleting)
             Divider()

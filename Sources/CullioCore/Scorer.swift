@@ -11,7 +11,8 @@ public enum Scorer {
         let edges = metrics.map(\.measuredLongEdge)
         let useSharpness = maxSharpness > 0 && Double(edges.min()!) >= 0.9 * Double(edges.max()!)
         let useAesthetics = metrics.allSatisfy { $0.aesthetics != nil }
-        // When most shots show a face, a shot without a detectable one scores zero for it.
+        // When most shots show a face, a shot without a detectable one scores zero for it. Its eyes still
+        // stay unmeasured in the result, since they weren't seen closed.
         let useFaces = metrics.filter { $0.faceQuality != nil }.count * 2 > shots.count
         let useEyes = metrics.filter { $0.eyesOpen != nil }.count * 2 > shots.count
 
@@ -21,12 +22,12 @@ public enum Scorer {
                 sharpness: useSharpness ? m.sharpness / maxSharpness : nil,
                 aesthetics: useAesthetics ? m.aesthetics : nil,
                 faceQuality: useFaces ? m.faceQuality ?? 0 : nil,
-                eyesOpen: useEyes ? m.eyesOpen ?? 0 : nil,
+                eyesOpen: useEyes ? m.eyesOpen : nil,
                 resolution: Double(info.pixelCount) / maxPixels
             )
             let parts: [(value: Double?, weight: Double)] = [
                 (score.sharpness, 0.25), (score.aesthetics, 0.30), (score.faceQuality, 0.20),
-                (score.eyesOpen, 0.20), (score.resolution, 0.10),
+                (useEyes ? m.eyesOpen ?? 0 : nil, 0.20), (score.resolution, 0.10),
             ]
             let used = parts.filter { $0.value != nil }
             let mean = used.reduce(0) { $0 + $1.value! * $1.weight } / used.reduce(0) { $0 + $1.weight }

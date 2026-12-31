@@ -14,18 +14,20 @@ public struct FolderSource: PhotoSource {
     public func shots(since date: Date?) async throws -> [ShotInfo] {
         let files = try FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
-        return files.compactMap { url -> ShotInfo? in
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                  let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                  let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-            else { return nil }
-            return ShotInfo(id: url.lastPathComponent, date: modified, modified: modified,
-                            pixelWidth: width, pixelHeight: height, cell: cell(properties))
-        }
-        .filter { date == nil || $0.date >= date! }
-        .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        return files.compactMap(info)
+            .filter { date == nil || $0.date >= date! }
+            .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+
+    private func info(_ url: URL) -> ShotInfo? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        else { return nil }
+        return ShotInfo(id: url.lastPathComponent, date: modified, modified: modified,
+                        pixelWidth: width, pixelHeight: height, cell: cell(properties))
     }
 
     private func cell(_ properties: [CFString: Any]) -> MapCell? {
@@ -45,9 +47,7 @@ public struct FolderSource: PhotoSource {
         ] as CFDictionary)
     }
 
-    public func existing(_ ids: [String]) async -> Set<String> {
-        Set(ids.filter { FileManager.default.fileExists(atPath: folder.appending(path: $0).path) })
-    }
+    public func current(_ ids: [String]) async -> [ShotInfo] { ids.compactMap { info(folder.appending(path: $0)) } }
 
     public func delete(_ ids: [String]) async throws -> Bool {
         let bin = folder.appending(path: "Deleted")

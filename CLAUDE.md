@@ -30,14 +30,18 @@ Tests and app use separate scratch paths, so they can run in parallel.
 - `Sources/CullioCore`: logic without UI, covered by tests. `LibraryScanner` runs the pipeline:
   `PhotoSource` > `Grouper` > `Analyzer` (Vision, cached by `AnalysisCache`) > `Scorer` > `ShotGroup`.
   `DateSection` builds the year > month > day > place tree. `PlaceNamer` looks up place names.
-- `Sources/Cullio`: the app. `LibraryModel` holds all state, `Session` saves it, `ReviewAction` defines the
+  `Decisions` remembers the user's choices per photo and puts them back after every scan.
+- `Sources/Cullio`: the app, with `LibraryModel` covered by `Tests/CullioTests` using a fake library. `LibraryModel` holds all state, `Session` saves it, `ReviewAction` defines the
   single-key shortcuts for both the menu and the key monitor.
 
 ## Rules for deletion
 
 - Only approved groups are deleted from, and any change to a group's decisions revokes its approval.
 - A group keeps at least one photo unless the user explicitly chose Reject All (`rejectAll`).
-- `DeletionPlan` checks again right before deleting. If a group's keepers have vanished, nothing in it is deleted.
+- `DeletionPlan` checks again right before deleting. If a group's keepers have vanished, or any of its photos changed
+  since the scan, nothing in it is deleted.
+- A photo the user kept is never suggested for deletion again. Every change to a group goes through
+  `Decisions.remember`; suggestions the user didn't act on must not, or they would count as decisions.
 - Favorites win and start out kept. Only Reject All or the user's own choice rejects them.
 - Matching is cautious on purpose: missing a match is better than grouping different photos.
 
@@ -56,6 +60,7 @@ Tests and app use separate scratch paths, so they can run in parallel.
 
 - A focused sidebar list takes letter, arrow and Return keys before menu shortcuts see them, hence the key monitor
   in `ReviewAction`.
+- SwiftUI's slider is not an `NSSlider`, so the key monitor learns about its focus from `isSliderFocused`.
 - `DateSection.ID` must not depend on the place name. If a selected row's section changes identity, the list leaves
   a stale highlight.
 - Raise `AnalysisCache.File.currentVersion` whenever `Analyzer` measures something differently.

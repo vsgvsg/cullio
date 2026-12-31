@@ -19,13 +19,17 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     public init(shots: [ScoredShot]) {
         precondition(!shots.isEmpty)
         self.shots = shots
-        let favorites = shots.filter(\.info.isFavorite)
-        let pool = favorites.isEmpty ? shots : favorites
-        // `max` keeps the last of equal elements; the id comparison makes ties deterministic.
-        let best = pool.max { ($0.score.total, $1.id) < ($1.score.total, $0.id) }!
+        let best = Self.top(shots)!
         suggestedID = best.id
         bestID = best.id
-        keepers = Set(favorites.map(\.id)).union([best.id])
+        keepers = Set(shots.filter(\.info.isFavorite).map(\.id)).union([best.id])
+    }
+
+    /// The highest score among the favorites, or among all shots if there are none.
+    static func top(_ shots: [ScoredShot]) -> ScoredShot? {
+        let favorites = shots.filter(\.info.isFavorite)
+        // `max` keeps the last of equal elements; the id comparison makes ties deterministic.
+        return (favorites.isEmpty ? shots : favorites).max { ($0.score.total, $1.id) < ($1.score.total, $0.id) }
     }
 
     /// Where the group was taken, if any of its shots knows.
@@ -81,29 +85,44 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
 
     public mutating func setApproved(_ approved: Bool) { isApproved = approved }
 
-    /// Carries decisions over from an earlier scan, if the group is made of the same shots.
-    public mutating func adoptDecisions(from old: ShotGroup) {
-        guard shots.map(\.info) == old.shots.map(\.info) else { return }
-        bestID = old.bestID
-        keepers = old.keepers
-        isApproved = old.isApproved
+    /// Puts back earlier decisions. Unless `keepers` is empty, it must include `best`.
+    mutating func decide(best: String, keepers: Set<String>, isApproved: Bool) {
+        bestID = best
+        self.keepers = keepers
+        self.isApproved = isApproved
     }
 
-    /// The group without shots that are gone, or nil when fewer than two remain.
+    /// The group without shots that are gone, or nil when fewer than two remain. Decisions start over.
     public func removing(_ ids: Set<String>) -> ShotGroup? {
         let remaining = shots.filter { !ids.contains($0.id) }
         return remaining.count > 1 ? ShotGroup(shots: remaining) : nil
     }
 }
 
-public enum DeletionPlan {
-    /// IDs to delete from approved groups, given which photos still exist.
-    /// A group is skipped if none of its keepers exist any more, so the last copy is never deleted
-    /// unless the user rejected the whole group.
-    public static func ids(for groups: [ShotGroup], existing: Set<String>) -> [String] {
-        groups.filter { $0.isApproved && ($0.isRejected || !$0.keepers.isDisjoint(with: existing)) }
-            .flatMap(\.rejects)
-            .map(\.id)
-            .filter(existing.contains)
+/// What to delete from the approved groups, given the photos as they are now.
+public struct DeletionPlan: Sendable {
+    public let ids: [String]
+    /// Approved groups left alone because their photos changed since the scan, or none of the keepers are left.
+    public let skippedGroups: Int
+
+    /// `current` has the photos that still exist. A group is skipped if any of them was changed, for example made a
+    /// favorite, because the user approved something else. It is also skipped if none of its keepers exist any more,
+    /// so the last copy is never deleted unless the user rejected the whole group.
+    public init(groups: [ShotGroup], current: [ShotInfo]) {
+        let current = Dictionary(current.map { ($0.id, $0) }) { first, _ in first }
+        var ids: [String] = []
+        var skipped = 0
+        for group in groups where group.isApproved {
+            let rejects = group.rejects.map(\.id).filter { current[$0] != nil }
+            if rejects.isEmpty { continue }
+            let isUnchanged = group.shots.allSatisfy { current[$0.id] == nil || current[$0.id] == $0.info }
+            if isUnchanged, group.isRejected || group.keepers.contains(where: { current[$0] != nil }) {
+                ids += rejects
+            } else {
+                skipped += 1
+            }
+        }
+        self.ids = ids
+        skippedGroups = skipped
     }
 }

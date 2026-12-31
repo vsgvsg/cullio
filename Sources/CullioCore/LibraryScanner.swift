@@ -48,6 +48,8 @@ public struct LibraryScanner: Sendable {
             await cache.save()
             throw error
         }
+        // Only a scan of the whole library shows which photos are gone.
+        if options.since == nil { await cache.keepOnly(Set(all.map(\.id))) }
         await cache.save()
 
         let usable = analyzed
@@ -83,16 +85,25 @@ public struct LibraryScanner: Sendable {
                 done += 1
                 if let result { results.append(result) }
                 if done % 10 == 0 || done == shots.count { await progress(done, shots.count) }
-                if done % 500 == 0 { await cache.save() }
+                if done % 100 == 0 { await cache.saveIfWorthwhile() }
             }
             return results
         }
     }
 
     private func analysis(of shot: ShotInfo) async -> ShotAnalysis? {
-        if let cached = await cache.analysis(for: shot) { return cached }
-        guard let image = await source.image(for: shot.id, maxPixels: 1024),
-              let analysis = try? await Analyzer.analyze(image) else { return nil }
+        let maxPixels = 1024
+        let cached = await cache.analysis(for: shot)
+        let cachedEdge = cached?.metrics.measuredLongEdge ?? 0
+        if let cached {
+            // A photo that was only in iCloud was measured by its thumbnail. A better image may be here by now.
+            let isFullSize = Double(cachedEdge) >= 0.9 * Double(min(maxPixels, max(shot.pixelWidth, shot.pixelHeight)))
+            if isFullSize { return cached }
+            guard await cache.shouldRetry(shot.id) else { return cached }
+        }
+        guard let image = await source.image(for: shot.id, maxPixels: maxPixels),
+              max(image.width, image.height) > cachedEdge,
+              let analysis = try? await Analyzer.analyze(image) else { return cached }
         await cache.store(analysis, for: shot)
         return analysis
     }

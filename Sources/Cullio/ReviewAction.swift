@@ -62,6 +62,7 @@ enum ReviewAction: CaseIterable {
               let action = allCases.first(where: { $0.key.character == character }),
               // With a section selected or an alert open, the keys keep their usual meaning.
               model.selectedGroup != nil, model.message == nil,
+              !(model.isSliderFocused && (action == .previousShot || action == .nextShot)),
               !(event.window?.firstResponder is NSText) else { return false }
         if model.canReview, !event.isARepeat || action.repeats { action.perform(on: model) }
         return true

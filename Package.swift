@@ -8,5 +8,6 @@ let package = Package(
         .target(name: "CullioCore"),
         .executableTarget(name: "Cullio", dependencies: ["CullioCore"]),
         .testTarget(name: "CullioCoreTests", dependencies: ["CullioCore"]),
+        .testTarget(name: "CullioTests", dependencies: ["Cullio"]),
     ]
 )

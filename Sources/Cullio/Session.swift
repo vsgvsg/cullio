@@ -15,13 +15,22 @@ struct Session: Codable {
     var selection: ShotGroup.ID?
     /// Missing in sessions saved by version 0.1.
     var selectedSection: DateSection.ID?
+    /// Missing in sessions saved before decisions were kept apart from `groups`.
+    var decisions: Decisions?
 
     static var defaultURL: URL { URL.applicationSupportDirectory.appending(path: "Cullio/session.plist") }
 
-    /// Returns nil if there is no session, or it was written by an incompatible version.
-    static func load(from url: URL) -> Session? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? PropertyListDecoder().decode(Session.self, from: data)
+    /// Returns nil if there is no session. Throws if it is damaged or was written by an incompatible version.
+    static func load(from url: URL) throws -> Session? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try PropertyListDecoder().decode(Session.self, from: Data(contentsOf: url))
+    }
+
+    /// Renames an unreadable session, so that it isn't overwritten. Returns nil if that fails.
+    static func setAside(_ url: URL) -> URL? {
+        let time = Date.now.formatted(.iso8601.timeSeparator(.omitted))
+        let backup = url.deletingLastPathComponent().appending(path: "session-unreadable-\(time).plist")
+        return (try? FileManager.default.moveItem(at: url, to: backup)) == nil ? nil : backup
     }
 
     func save(to url: URL) throws {

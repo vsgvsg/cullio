@@ -43,6 +43,13 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         #expect(best([.init(sharpness: 20, faceQuality: 0.5, eyesOpen: 0),
                       .init(sharpness: 18, faceQuality: 0.5, eyesOpen: 1)]) == "1")
     }
+    @Test func missingFaceIsNotClosedEyes() {
+        let face = ShotMetrics(sharpness: 9, faceQuality: 0.5, eyesOpen: 0.9)
+        let scored = Scorer.score([(info("a"), face), (info("b"), face), (info("c"), .init(sharpness: 9))])
+        #expect(scored[2].score.eyesOpen == nil)
+        #expect(scored[2].score.total < scored[0].score.total)
+        #expect(!Scorer.notes(for: scored[2], in: ShotGroup(shots: scored)).contains("Eyes may be closed"))
+    }
     @Test func higherResolutionCopyWins() {
         #expect(best([.init(sharpness: 9), .init(sharpness: 9)], sizes: [500, 1000]) == "1")
     }
@@ -60,6 +67,10 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
 }
 
 @Suite struct SafetyTests {
+    private func ids(_ groups: [ShotGroup], existing: Set<String>) -> [String] {
+        DeletionPlan(groups: groups, current: groups.flatMap { $0.shots.map(\.info) }.filter { existing.contains($0.id) }).ids
+    }
+
     @Test func suggestsHighestScore() {
         let g = group([("a", 0.2), ("b", 0.9), ("c", 0.5)])
         #expect(g.bestID == "b")
@@ -90,30 +101,19 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         #expect(!g.isApproved)
         #expect(g.rejects.map(\.id) == ["a"])
     }
-    @Test func decisionsSurviveSavingAndRescanning() throws {
-        let fresh = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
-        var decided = fresh
-        decided.makeBest("c")
-        decided.setApproved(true)
-        let restored = try PropertyListDecoder().decode(ShotGroup.self, from: PropertyListEncoder().encode(decided))
-        #expect(restored == decided)
-        var rescanned = fresh
-        rescanned.adoptDecisions(from: restored)
-        #expect(rescanned == decided)
-    }
     @Test func onlyApprovedGroupsAreDeleted() {
         var approved = group([("a", 0.9), ("b", 0.1)])
         approved.setApproved(true)
         let pending = group([("c", 0.9), ("d", 0.1)])
-        #expect(DeletionPlan.ids(for: [approved, pending], existing: ["a", "b", "c", "d"]) == ["b"])
+        #expect(ids([approved, pending], existing: ["a", "b", "c", "d"]) == ["b"])
     }
     @Test func wholeGroupIsDeletedOnlyWhenRejectedAndApproved() {
         var g = group([("a", 0.9), ("b", 0.1)], favorites: ["b"])
         g.setApproved(true)
         g.rejectAll()
-        #expect(DeletionPlan.ids(for: [g], existing: ["a", "b"]).isEmpty)
+        #expect(ids([g], existing: ["a", "b"]).isEmpty)
         g.setApproved(true)
-        #expect(DeletionPlan.ids(for: [g], existing: ["a", "b"]) == ["a", "b"])
+        #expect(ids([g], existing: ["a", "b"]) == ["a", "b"])
         g.undoRejectAll()
         #expect(!g.isApproved)
         #expect(g.keepers == ["b"])
@@ -130,8 +130,118 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
     @Test func nothingDeletedWhenKeeperIsGone() {
         var g = group([("a", 0.9), ("b", 0.1), ("c", 0.2)])
         g.setApproved(true)
-        #expect(DeletionPlan.ids(for: [g], existing: ["b", "c"]).isEmpty)
-        #expect(DeletionPlan.ids(for: [g], existing: ["a", "c"]) == ["c"])
+        #expect(ids([g], existing: ["b", "c"]).isEmpty)
+        #expect(ids([g], existing: ["a", "c"]) == ["c"])
+    }
+    @Test func groupsChangedSinceTheScanAreSkipped() {
+        var g = group([("a", 0.9), ("b", 0.1)]), other = group([("c", 0.9), ("d", 0.1)])
+        g.setApproved(true)
+        other.setApproved(true)
+        let current = [info("a"), info("b", favorite: true), info("c"), info("d")]
+        let plan = DeletionPlan(groups: [g, other], current: current)
+        #expect(plan.ids == ["d"])
+        #expect(plan.skippedGroups == 1)
+    }
+}
+
+@Suite struct DecisionsTests {
+    /// Keeps b besides a, rejects c, and approves.
+    private func reviewed() -> ShotGroup {
+        var g = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        g.toggleKeep("b")
+        g.setApproved(true)
+        return g
+    }
+    private func decisions(_ groups: ShotGroup...) -> Decisions {
+        var decisions = Decisions()
+        for group in groups { decisions.remember(group) }
+        return decisions
+    }
+
+    @Test func surviveSavingAndRescanning() throws {
+        var decided = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        decided.makeBest("c")
+        decided.setApproved(true)
+        let data = try PropertyListEncoder().encode(decisions(decided))
+        let restored = try PropertyListDecoder().decode(Decisions.self, from: data)
+        #expect(restored.applied(to: group([("a", 0.9), ("b", 0.1), ("c", 0.5)])) == decided)
+    }
+    @Test func keptPhotosStayKeptAfterDeletingTheRest() {
+        var decisions = decisions(reviewed())
+        decisions.forget(["c"])
+        let rest = decisions.applied(to: group([("a", 0.9), ("b", 0.1)]))
+        #expect(rest.rejects.isEmpty)
+        #expect(rest.isApproved)
+        // Also when a new photo joins them.
+        let joined = decisions.applied(to: group([("a", 0.9), ("b", 0.1), ("n", 0.3)]))
+        #expect(joined.rejects.map(\.id) == ["n"])
+        #expect(!joined.isApproved)
+    }
+    @Test func betterNewcomerIsKeptToo() {
+        let joined = decisions(reviewed()).applied(to: group([("a", 0.9), ("b", 0.1), ("c", 0.5), ("n", 1)]))
+        #expect(joined.keepers == ["a", "b", "n"])
+        #expect(joined.bestID == "a")
+        #expect(!joined.isApproved)
+    }
+    @Test func changedPhotoKeepsChoicesButNotApproval() {
+        let old = reviewed()
+        let edited = ShotInfo(id: "c", date: old.shots[2].info.date, modified: .now, pixelWidth: 1000, pixelHeight: 1000)
+        let shots = Array(old.shots[..<2]) + [ScoredShot(info: edited, score: old.shots[2].score)]
+        let result = decisions(old).applied(to: ShotGroup(shots: shots))
+        #expect(result.keepers == ["a", "b"])
+        #expect(!result.isApproved)
+    }
+    @Test func newFavoriteIsKept() {
+        let favorited = group([("a", 0.9), ("b", 0.1), ("c", 0.5)], favorites: ["c"])
+        let result = decisions(reviewed()).applied(to: favorited)
+        #expect(result.keepers == ["a", "b", "c"])
+        #expect(!result.isApproved)
+
+        var rejected = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        rejected.rejectAll()
+        let saved = decisions(rejected).applied(to: favorited)
+        #expect(saved.keepers == ["c"])
+        #expect(saved.bestID == "c")
+    }
+    @Test func rejectAllNeedsTheWholeGroup() {
+        var g = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        g.rejectAll()
+        g.setApproved(true)
+        #expect(decisions(g).applied(to: group([("a", 0.9), ("b", 0.1), ("c", 0.5)])) == g)
+        let part = decisions(g).applied(to: group([("b", 0.1), ("c", 0.5)]))
+        #expect(part.keepers == ["c"])
+        #expect(!part.isApproved)
+    }
+    /// a was approved together with b, then with c. The first approval must not come back.
+    @Test func approvalsDoNotMix() {
+        var first = group([("a", 0.9), ("b", 0.1)]), second = group([("a", 0.1), ("c", 0.9)])
+        first.setApproved(true)
+        second.setApproved(true)
+        let result = decisions(first, second).applied(to: group([("a", 0.9), ("b", 0.1)]))
+        #expect(!result.isApproved)
+        #expect(!result.isRejected)
+        // Kept photos of two groups were never compared with each other.
+        #expect(!decisions(first, second).applied(to: group([("b", 0.1), ("c", 0.9)])).isApproved)
+        let third = group([("d", 0.9), ("e", 0.1)])
+        var fourth = third
+        fourth.setApproved(true)
+        let merged = decisions(second, fourth).applied(to: group([("c", 0.9), ("d", 0.9)]))
+        #expect(merged.keepers == ["c", "d"])
+        #expect(!merged.isApproved)
+    }
+    @Test func suggestionsAreNotDecisions() {
+        let untouched = group([("a", 0.9), ("b", 0.1)])
+        let decisions = Decisions(madeIn: [untouched, reviewed()])
+        #expect(decisions.applied(to: reviewed()).isApproved)
+        #expect(Decisions(madeIn: [untouched]) == Decisions())
+    }
+}
+
+@Suite struct AnalysisCacheTests {
+    @Test func retriesOncePerLaunch() async {
+        let cache = AnalysisCache(url: nil)
+        #expect(await cache.shouldRetry("a"))
+        #expect(await !cache.shouldRetry("a"))
     }
 }
 

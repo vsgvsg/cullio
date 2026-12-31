@@ -17,6 +17,8 @@ public actor AnalysisCache {
     private let url: URL?
     private var entries: [String: Entry]?
     private var isDirty = false
+    private var unsavedCount = 0
+    private var retried: Set<String> = []
 
     /// Pass nil to keep the cache in memory only.
     public init(url: URL?) { self.url = url }
@@ -35,6 +37,24 @@ public actor AnalysisCache {
         load()
         entries?[shot.id] = Entry(modified: shot.modified, analysis: analysis)
         isDirty = true
+        unsavedCount += 1
+    }
+
+    /// Whether to measure a photo again that was only available small. True once per launch, so that scanning
+    /// again after changing a setting stays quick.
+    func shouldRetry(_ id: String) -> Bool { retried.insert(id).inserted }
+
+    /// Drops photos that are no longer in the library.
+    func keepOnly(_ ids: Set<String>) {
+        load()
+        guard let kept = entries?.filter({ ids.contains($0.key) }), kept.count != entries?.count else { return }
+        entries = kept
+        isDirty = true
+    }
+
+    /// Saves during a long scan. Every save writes the whole file, so the larger it is, the more has to be new.
+    func saveIfWorthwhile() {
+        if unsavedCount >= max(500, (entries?.count ?? 0) / 4) { save() }
     }
 
     /// Failing to write only costs a slower scan next time.
@@ -44,7 +64,9 @@ public actor AnalysisCache {
         encoder.outputFormat = .binary
         guard let data = try? encoder.encode(File(entries: entries)) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if (try? data.write(to: url, options: .atomic)) != nil { isDirty = false }
+        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+        isDirty = false
+        unsavedCount = 0
     }
 
     private func load() {

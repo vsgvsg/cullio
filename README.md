@@ -32,6 +32,11 @@ To try it without your Photos library, point it at a folder of images. "Deleting
    B makes it the best, X rejects the whole group, and Z zooms both photos.
 4. **Delete.** Only approved groups are touched, and each keeps at least one photo unless you reject the whole group. macOS asks for
    confirmation, and photos go to Recently Deleted. With iCloud Photos on, they are deleted on all your devices.
+   A group is skipped if its photos were changed in Photos after the scan, for example made a favorite.
+
+Cullio remembers what you decided for each photo. Photos you kept stay kept in later scans, and decisions come back
+when you change the filters and return. If a photo was changed in Photos, its group keeps your choices but needs
+approval again.
 
 ## Privacy
 
@@ -47,7 +52,8 @@ area, at no more than about 50 a minute. Offline, the sidebar shows coordinates 
 
 Everything is in the app's sandbox container, `~/Library/Containers/local.cullio.app/Data/Library`:
 
-- `Application Support/Cullio/session.plist`: settings, the last results and your decisions
+- `Application Support/Cullio/session.plist`: settings, the last results and your decisions. If it can't be read, it
+  is renamed to `session-unreadable-<time>.plist` and Cullio starts over.
 - `Caches/Cullio/analysis.plist`: measurements for each photo
 - `Caches/Cullio/places.json`: place names
 

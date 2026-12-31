@@ -21,18 +21,20 @@ public struct PhotosLibrarySource: PhotoSource {
 
         var shots: [ShotInfo] = []
         PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
-            guard let created = asset.creationDate, asset.canPerform(.delete) else { return }
-            shots.append(ShotInfo(
-                id: asset.localIdentifier, date: created, modified: asset.modificationDate,
-                pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight,
-                isFavorite: asset.isFavorite, isEdited: asset.hasAdjustments,
-                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
-                cell: asset.location.map {
-                    MapCell(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
-                }
-            ))
+            if asset.canPerform(.delete), let info = info(asset) { shots.append(info) }
         }
         return shots
+    }
+
+    private func info(_ asset: PHAsset) -> ShotInfo? {
+        guard let created = asset.creationDate else { return nil }
+        return ShotInfo(
+            id: asset.localIdentifier, date: created, modified: asset.modificationDate,
+            pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight,
+            isFavorite: asset.isFavorite, isEdited: asset.hasAdjustments,
+            isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+            cell: asset.location.map { MapCell(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
+        )
     }
 
     public func image(for id: String, maxPixels: Int) async -> CGImage? {
@@ -61,9 +63,9 @@ public struct PhotosLibrarySource: PhotoSource {
         }
     }
 
-    public func existing(_ ids: [String]) async -> Set<String> {
-        var found: Set<String> = []
-        fetch(ids).enumerateObjects { asset, _, _ in found.insert(asset.localIdentifier) }
+    public func current(_ ids: [String]) async -> [ShotInfo] {
+        var found: [ShotInfo] = []
+        fetch(ids).enumerateObjects { asset, _, _ in if let info = info(asset) { found.append(info) } }
         return found
     }
 

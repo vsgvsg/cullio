@@ -59,7 +59,7 @@ import UniformTypeIdentifiers
 
         var approved = result.groups[0]
         approved.setApproved(true)
-        let ids = DeletionPlan.ids(for: [approved], existing: await source.existing(shots.map(\.id)))
+        let ids = DeletionPlan(groups: [approved], current: await source.current(shots.map(\.id))).ids
         #expect(ids == ["a-blurred.jpg"])
         #expect(try await source.delete(ids))
         #expect(try await source.shots(since: nil).count == 3)

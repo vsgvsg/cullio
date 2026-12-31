@@ -61,9 +61,11 @@ final class LibraryModel {
 
     /// Whether there are results to show, even if a new scan is running.
     private(set) var hasScanned = false
-    var groups: [ShotGroup] = [] { didSet { saveSoon() } }
+    private(set) var groups: [ShotGroup] = [] { didSet { sortedYears = nil; saveSoon() } }
+    /// Outlasts `groups`, which every scan replaces.
+    private var decisions = Decisions()
     var collapsed: Set<DateSection.ID> = [] { didSet { saveSoon() } }
-    private var placeNames: [MapCell: String] = [:]
+    private var placeNames: [MapCell: String] = [:] { didSet { sortedYears = nil } }
     var photoCount = 0
     var skippedCount = 0
     var selection: SidebarItem? {
@@ -78,24 +80,30 @@ final class LibraryModel {
     /// The shot compared with the best one.
     var candidateID: ShotInfo.ID?
     var isZoomed = false
+    /// The arrow keys then move the slider instead of changing the shot.
+    @ObservationIgnored var isSliderFocused = false
     var zoomAnchor = UnitPoint.center
 
     var isDeleting = false
     var message: String?
 
-    init() {
+    convenience init() {
         if let folder = ProcessInfo.processInfo.environment["CULLIO_FOLDER"] {
-            source = FolderSource(folder: URL(filePath: folder))
-            sessionURL = nil
+            self.init(source: FolderSource(folder: URL(filePath: folder)))
             range = .all
-            scanner = LibraryScanner(source: source, cache: AnalysisCache(url: nil))
-            placeNamer = PlaceNamer(url: nil)
         } else {
-            source = PhotosLibrarySource()
-            sessionURL = Session.defaultURL
-            scanner = LibraryScanner(source: source, cache: AnalysisCache(url: AnalysisCache.defaultURL))
-            placeNamer = PlaceNamer(url: PlaceNamer.defaultURL)
+            self.init(source: PhotosLibrarySource(), sessionURL: Session.defaultURL,
+                      cache: AnalysisCache(url: AnalysisCache.defaultURL), placeNamer: PlaceNamer(url: PlaceNamer.defaultURL))
         }
+    }
+
+    /// Saves nothing by default.
+    init(source: any PhotoSource, sessionURL: URL? = nil, cache: AnalysisCache = AnalysisCache(url: nil),
+         placeNamer: PlaceNamer = PlaceNamer(url: nil)) {
+        self.source = source
+        self.sessionURL = sessionURL
+        self.placeNamer = placeNamer
+        scanner = LibraryScanner(source: source, cache: cache)
     }
 
     // MARK: Session
@@ -103,7 +111,7 @@ final class LibraryModel {
     /// Brings back the last session and looks for changes. Only a first launch waits for the user to start a scan.
     func start() {
         guard !hasStarted else { return }
-        if let sessionURL, let session = Session.load(from: sessionURL) { restore(session) }
+        restoreSession()
         hasStarted = true
         ReviewAction.installKeyMonitor(for: self)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
@@ -123,12 +131,25 @@ final class LibraryModel {
         }
     }
 
-    private func restore(_ session: Session) {
+    func restoreSession() {
+        guard let sessionURL else { return }
+        let session: Session
+        do {
+            guard let saved = try Session.load(from: sessionURL) else { return }
+            session = saved
+        } catch {
+            // The next save would overwrite it.
+            let backup = Session.setAside(sessionURL)
+            message = "Your last session couldn't be read, so Cullio is starting over."
+                + (backup.map { " The old file was kept as \($0.lastPathComponent)." } ?? "")
+            return
+        }
         range = session.range
         window = session.window
         similarity = session.similarity
         includeDocuments = session.includeDocuments
         groups = session.groups
+        decisions = session.decisions ?? Decisions(madeIn: session.groups)
         photoCount = session.photoCount
         skippedCount = session.skippedCount
         selection = session.selectedSection.map(SidebarItem.section) ?? session.selection.map(SidebarItem.group)
@@ -145,7 +166,7 @@ final class LibraryModel {
         }
     }
 
-    private func save() {
+    func save() {
         saveTask = nil
         guard let sessionURL else { return }
         // If this fails, the next launch falls back to the previous session.
@@ -158,7 +179,8 @@ final class LibraryModel {
         }
         try? Session(range: range, window: window, similarity: similarity, includeDocuments: includeDocuments,
                      hasScanned: hasScanned, groups: groups, photoCount: photoCount, skippedCount: skippedCount,
-                     collapsed: collapsed, selection: selectedID, selectedSection: sectionID).save(to: sessionURL)
+                     collapsed: collapsed, selection: selectedID, selectedSection: sectionID,
+                     decisions: decisions).save(to: sessionURL)
     }
 
     // MARK: Scanning
@@ -214,12 +236,7 @@ final class LibraryModel {
     }
 
     private func show(_ result: ScanResult) {
-        let old = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0) })
-        groups = result.groups.map { group in
-            var group = group
-            if let previous = old[group.id] { group.adoptDecisions(from: previous) }
-            return group
-        }
+        groups = result.groups.map(decisions.applied)
         hasScanned = true
         photoCount = result.photoCount
         skippedCount = result.skippedCount
@@ -231,8 +248,16 @@ final class LibraryModel {
 
     // MARK: Places
 
-    /// The groups as the sidebar shows them.
-    var years: [DateSection] { DateSection.years(of: groups, place: placeLabel) }
+    /// The groups as the sidebar shows them. Views read this several times per update, and sorting takes a while.
+    var years: [DateSection] {
+        // Read even when there is nothing to sort, so that views keep observing both.
+        let (groups, _) = (groups, placeNames)
+        if let sortedYears { return sortedYears }
+        let years = DateSection.years(of: groups, place: placeLabel)
+        sortedYears = years
+        return years
+    }
+    @ObservationIgnored private var sortedYears: [DateSection]?
 
     private func placeLabel(_ group: ShotGroup) -> String {
         guard let cell = group.cell else { return Heading.unknownPlace }
@@ -328,6 +353,7 @@ final class LibraryModel {
         groups = groups.map { group in
             var group = group
             group.setApproved(true)
+            decisions.remember(group)
             return group
         }
     }
@@ -335,7 +361,12 @@ final class LibraryModel {
     private func update(_ change: (inout ShotGroup) -> Void) {
         guard !isDeleting, let id = selectedGroup?.id,
               let index = groups.firstIndex(where: { $0.id == id }) else { return }
-        change(&groups[index])
+        var group = groups[index]
+        change(&group)
+        if group != groups[index] {
+            decisions.remember(group)
+            groups[index] = group
+        }
         if groups[index].bestID == candidateID { resetCandidate() }
     }
 
@@ -358,8 +389,8 @@ final class LibraryModel {
             defer { isDeleting = false }
             let approved = groups.filter(\.isApproved)
             // The library may have changed since the scan, so look again right before deleting.
-            let existing = await source.existing(approved.flatMap { $0.shots.map(\.id) })
-            let ids = DeletionPlan.ids(for: approved, existing: existing)
+            let plan = DeletionPlan(groups: approved, current: await source.current(approved.flatMap { $0.shots.map(\.id) }))
+            let ids = plan.ids
             guard !ids.isEmpty else {
                 message = "Nothing was deleted, because the library has changed. Scan again to refresh."
                 return
@@ -367,13 +398,20 @@ final class LibraryModel {
             do {
                 guard try await source.delete(ids) else { return }
                 let gone = Set(ids)
-                // Groups whose keeper had vanished were left alone and stay in the list.
+                decisions.forget(gone)
+                // What the user kept stays in the list as long as there is something to compare, as after a scan.
+                // Skipped groups stay as they are.
                 groups = groups.compactMap { group in
-                    group.shots.contains { gone.contains($0.id) } ? nil : group
+                    group.shots.contains { gone.contains($0.id) } ? group.removing(gone).map(decisions.applied) : group
                 }
                 selectSomething()
+                resetCandidate()
                 message = "Deleted \(ids.count) \(ids.count == 1 ? "photo" : "photos")."
                     + (source is PhotosLibrarySource ? " You can restore them from Recently Deleted in Photos for about 30 days." : "")
+                if plan.skippedGroups > 0 {
+                    message! += " \(plan.skippedGroups) approved \(plan.skippedGroups == 1 ? "group was" : "groups were")"
+                        + " skipped, because the photos changed since the scan. Scan again to refresh."
+                }
             } catch {
                 message = "The photos could not be deleted: \(error.localizedDescription)"
             }

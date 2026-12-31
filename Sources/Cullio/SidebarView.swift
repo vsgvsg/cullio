@@ -4,6 +4,7 @@ import SwiftUI
 /// Groups by year, month, day and place, with the time slider above them.
 struct SidebarView: View {
     @Bindable var model: LibraryModel
+    @FocusState private var isSliderFocused: Bool
 
     var body: some View {
         List(selection: Binding(
@@ -23,6 +24,9 @@ struct SidebarView: View {
                 }
                 Slider(value: $model.window, in: 60...900, step: 60) { Text("Taken within") }
                     .labelsHidden()
+                    .focused($isSliderFocused)
+                    .onChange(of: isSliderFocused) { model.isSliderFocused = isSliderFocused }
+                    .onDisappear { model.isSliderFocused = false }
                     .accessibilityValue("\(Int(model.window / 60)) minutes")
             }
             .help("The longest pause between two photos of the same group")

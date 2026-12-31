@@ -37,17 +37,38 @@ final class LibraryModel {
     let source: any PhotoSource
     private let scanner: LibraryScanner
     private var scanTask: Task<Void, Never>?
+    private var rescanTask: Task<Void, Never>?
 
     var phase = Phase.welcome
     var range = ScanRange.month
-    var window: TimeInterval = 60
+    /// Seconds. Changing it scans again once the slider rests; finished analyses are cached, so that is quick.
+    var window: TimeInterval = 60 {
+        didSet {
+            guard window != oldValue, hasScanned else { return }
+            rescanTask?.cancel()
+            rescanTask = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled { scan() }
+            }
+        }
+    }
     var similarity = Similarity.normal
     var includeDocuments = false
 
+    /// Whether there are results to show, even if a new scan is running.
+    private(set) var hasScanned = false
     var groups: [ShotGroup] = []
+    var collapsed: Set<DateSection.ID> = []
     var photoCount = 0
     var skippedCount = 0
-    var selection: ShotGroup.ID? { didSet { if selection != oldValue { resetCandidate() } } }
+    var selection: ShotGroup.ID? {
+        didSet {
+            guard selection != oldValue else { return }
+            resetCandidate()
+            // Approving moves on to the next group, which may be in a collapsed section.
+            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group)) }
+        }
+    }
     /// The shot compared with the best one.
     var candidateID: ShotInfo.ID?
     var isZoomed = false
@@ -59,6 +80,7 @@ final class LibraryModel {
     init() {
         if let folder = ProcessInfo.processInfo.environment["CULLIO_FOLDER"] {
             source = FolderSource(folder: URL(filePath: folder))
+            range = .all
             scanner = LibraryScanner(source: source, cache: AnalysisCache(url: nil))
         } else {
             source = PhotosLibrarySource()
@@ -72,6 +94,7 @@ final class LibraryModel {
 
     func scan() {
         guard !isDeleting else { return }
+        rescanTask?.cancel()
         scanTask?.cancel()
         phase = .scanning(done: 0, total: 0)
         let options = ScanOptions(since: range.since, window: window, threshold: similarity.threshold,
@@ -90,7 +113,7 @@ final class LibraryModel {
             } catch {
                 // A cancelled scan was either replaced or already put back by `cancelScan`.
                 guard !Task.isCancelled else { return }
-                phase = groups.isEmpty ? .welcome : .results
+                phase = hasScanned ? .results : .welcome
                 message = "The scan failed: \(error.localizedDescription)"
             }
         }
@@ -98,7 +121,7 @@ final class LibraryModel {
 
     func cancelScan() {
         scanTask?.cancel()
-        phase = groups.isEmpty ? .welcome : .results
+        phase = hasScanned ? .results : .welcome
     }
 
     private func report(done: Int, total: Int) {
@@ -112,6 +135,7 @@ final class LibraryModel {
             if let previous = old[group.id] { group.adoptDecisions(from: previous) }
             return group
         }
+        hasScanned = true
         photoCount = result.photoCount
         skippedCount = result.skippedCount
         phase = .results

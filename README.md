@@ -21,7 +21,7 @@ To try it without your Photos library, point it at a folder of images. "Deleting
 
 ## How it works
 
-1. **Group.** Shots taken close together (1 minute by default) are compared with Vision feature prints. A shot
+1. **Group.** Shots taken close together (1 minute by default, up to 15 with the sidebar slider) are compared with Vision feature prints. A shot
    joins a group only if it resembles every photo already in it.
 2. **Score.** Within a group: sharpness, Vision's aesthetics score, face capture quality, open eyes and
    resolution. The weights are in `Scorer.swift`. Favorites always win and are kept.

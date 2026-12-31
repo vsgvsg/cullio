@@ -62,7 +62,7 @@ struct CompareView: View {
                 .buttonStyle(.borderedProminent)
                 .help("Mark this group as ready to delete from (Return)")
         }
-        .disabled(model.isDeleting)
+        .disabled(model.isDeleting || model.isScanning)
         .padding(12)
     }
 }

@@ -103,3 +103,22 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         #expect(DeletionPlan.ids(for: [g], existing: ["a", "c"]) == ["c"])
     }
 }
+
+@Suite struct DateSectionTests {
+    @Test func nestsYearsMonthsAndDays() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        // Jan 1 2024 (twice), Jan 2 2024, Feb 1 2024, Jan 1 2025
+        let days = [0.0, 0.5, 1, 31, 366].map { 1_704_067_200 + $0 * 86400 }
+        let groups = days.enumerated().map { index, seconds in
+            ShotGroup(shots: [ScoredShot(info: info("\(index)", at: seconds), score: ShotScore(total: 1, resolution: 1))])
+        }
+        let years = DateSection.years(of: groups, calendar: calendar)
+        #expect(years.map(\.groups.count) == [4, 1])
+        #expect(years[0].children.map(\.groups.count) == [3, 1])
+        #expect(years[0].children[0].children.map { $0.groups.map(\.id) } == [["0", "1"], ["2"]])
+        let path = [years[0].id, years[0].children[0].id, years[0].children[0].children[0].id]
+        #expect(Set(path).count == 3)
+        #expect(DateSection.path(to: groups[1], calendar: calendar) == path)
+    }
+}

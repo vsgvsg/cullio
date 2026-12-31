@@ -33,6 +33,8 @@ struct ContentView: View {
                      destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")!)
                 Button("Scan Again") { model.scan() }
             }
+        case .scanning where model.hasScanned:
+            results
         case .scanning(let done, let total):
             VStack(spacing: 12) {
                 if total > 0 {
@@ -45,25 +47,22 @@ struct ContentView: View {
                 Button("Cancel") { model.cancelScan() }.keyboardShortcut(.cancelAction)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .results where model.groups.isEmpty:
-            ContentUnavailableView("No Similar Photos", systemImage: "checkmark.circle",
-                                   description: Text("Looked at \(model.photoCount) photos. Try a longer range or looser matching.\(skippedNote)"))
         case .results:
-            NavigationSplitView {
-                List(model.groups, selection: $model.selection) { GroupRow(group: $0, source: model.source) }
-                    .navigationSplitViewColumnWidth(min: 220, ideal: 250)
-                    .safeAreaInset(edge: .bottom) {
-                        Text("\(model.groups.count) groups in \(model.photoCount) photos.\(skippedNote)")
-                            .font(.caption).foregroundStyle(.secondary).padding(8)
-                    }
-            } detail: {
-                if let group = model.selectedGroup { CompareView(model: model, group: group) }
-            }
+            results
         }
     }
 
-    private var skippedNote: String {
-        model.skippedCount == 0 ? "" : " \(model.skippedCount) couldn't be read."
+    private var results: some View {
+        NavigationSplitView {
+            SidebarView(model: model).navigationSplitViewColumnWidth(min: 230, ideal: 270)
+        } detail: {
+            if let group = model.selectedGroup {
+                CompareView(model: model, group: group)
+            } else {
+                ContentUnavailableView("No Similar Photos", systemImage: "checkmark.circle",
+                                       description: Text("Try a longer range, more time between photos, or looser matching."))
+            }
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -77,12 +76,6 @@ struct ContentView: View {
             Menu("Matching", systemImage: "slider.horizontal.3") {
                 Picker("Similarity", selection: $model.similarity) {
                     ForEach(Similarity.allCases) { Text($0.rawValue).tag($0) }
-                }
-                Picker("Taken Within", selection: $model.window) {
-                    Text("10 Seconds").tag(TimeInterval(10))
-                    Text("1 Minute").tag(TimeInterval(60))
-                    Text("10 Minutes").tag(TimeInterval(600))
-                    Text("1 Hour").tag(TimeInterval(3600))
                 }
                 Toggle("Include Screenshots and Documents", isOn: $model.includeDocuments)
             }
@@ -98,28 +91,5 @@ struct ContentView: View {
             .help("Delete the rejected photos in approved groups")
             .disabled(model.approvedRejectCount == 0 || model.phase != .results || model.isDeleting)
         }
-    }
-}
-
-private struct GroupRow: View {
-    let group: ShotGroup
-    let source: any PhotoSource
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ShotImage(id: group.bestID, maxPixels: 160, source: source, fill: true)
-                .frame(width: 52, height: 52)
-                .clipShape(.rect(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(group.shots[0].info.date, format: .dateTime.day().month().year())
-                Text("\(group.shots[0].info.date.formatted(date: .omitted, time: .shortened)), \(group.shots.count) shots, delete \(group.rejects.count)")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if group.isApproved {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Approved")
-            }
-        }
-        .padding(.vertical, 2)
     }
 }

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds build/Cullio.app. Needs only the Xcode Command Line Tools.
-# Set CODESIGN_IDENTITY to sign with a certificate instead of ad hoc.
+# Signs with CODESIGN_IDENTITY, or the "Cullio Local Signing" certificate if there is one, or else ad hoc.
+# macOS keeps Photos access across rebuilds only when they are signed with the same certificate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +19,11 @@ if [ ! -f "$scratch/AppIcon.icns" ] || [ scripts/make-icon.swift -nt "$scratch/A
 fi
 cp "$scratch/AppIcon.icns" "$app/Contents/Resources/"
 
-codesign --force --sign "${CODESIGN_IDENTITY:--}" --entitlements Support/Cullio.entitlements "$app"
+identity=${CODESIGN_IDENTITY:-}
+if [ -z "$identity" ]; then
+    # Self-signed, so it is listed only without -v, which hides untrusted certificates.
+    identity=$(security find-identity -p codesigning | awk '/"Cullio Local Signing"/ { print $2; exit }')
+fi
+codesign --force --sign "${identity:--}" --entitlements Support/Cullio.entitlements "$app"
 codesign --verify --strict "$app"
 echo "Built $PWD/$app"

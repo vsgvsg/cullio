@@ -11,8 +11,11 @@ and runs on macOS 26 or later.
 
 This needs only the Xcode Command Line Tools. `scripts/test.sh` runs the tests.
 
-macOS asks for Photos access on the first scan. After that, Cullio scans by itself at launch. The default ad hoc signature changes when the code does,
-so macOS may ask again after a rebuild. Set `CODESIGN_IDENTITY` to a certificate name to avoid that.
+macOS asks for Photos access on the first scan. After that, Cullio scans by itself at launch.
+
+macOS remembers that permission across rebuilds only if they are signed with the same certificate. The build script
+uses one named "Cullio Local Signing" from your keychain if it exists, or the one named in `CODESIGN_IDENTITY`.
+Without either it signs ad hoc, and macOS asks again after each change.
 
 To try it without your Photos library, point it at a folder of images. "Deleting" then moves files into a
 `Deleted` subfolder. The sandbox blocks folder access, so run the unbundled binary:

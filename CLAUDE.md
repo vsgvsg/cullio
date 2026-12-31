@@ -21,8 +21,9 @@ Tests and app use separate scratch paths, so they can run in parallel.
 - `scripts/test.sh` passes the plugin path that the Testing macros need.
 - SwiftPM stamps the deployment target as the SDK version, and macOS picks the app's look from it. Targeting below
   26 silently turns Liquid Glass off.
-- There is no signing certificate, so builds are signed ad hoc. macOS then ties Photos access to the exact build and
-  forgets it when a rebuild changes the code. `LibraryModel.start` asks again and restores the saved results.
+- Builds are signed with a self-signed certificate, "Cullio Local Signing", in the user's login keychain. It keeps
+  Photos access across rebuilds; ad hoc builds lose it. Don't delete or recreate it. If access is lost anyway,
+  `LibraryModel.start` asks again and restores the saved results.
 
 ## Layout
 

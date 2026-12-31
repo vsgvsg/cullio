@@ -34,7 +34,7 @@ struct OverviewView: View {
                 }
             Text(group.shots[0].info.date, format: isLong ? .dateTime.day().month().hour().minute() : .dateTime.hour().minute())
                 .fontWeight(.medium)
-            Text("\(group.shots.count) shots, delete \(group.rejects.count)").font(.caption).foregroundStyle(.secondary)
+            Text(group.summary).font(.caption).foregroundStyle(.secondary)
         }
         .contentShape(.rect)
     }

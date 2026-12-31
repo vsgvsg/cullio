@@ -26,8 +26,8 @@ To try it without your Photos library, point it at a folder of images. "Deleting
 2. **Score.** Within a group: sharpness, Vision's aesthetics score, face capture quality, open eyes and
    resolution. The weights are in `Scorer.swift`. Favorites always win and are kept.
 3. **Review.** Select a year, month, day or place to see its groups. In a group, Return approves it, left and right arrows change the shot on the right, K keeps or rejects it,
-   B makes it the best, and Z zooms both photos.
-4. **Delete.** Only approved groups are touched, and each always keeps at least one photo. macOS asks for
+   B makes it the best, X rejects the whole group, and Z zooms both photos.
+4. **Delete.** Only approved groups are touched, and each keeps at least one photo unless you reject the whole group. macOS asks for
    confirmation, and photos go to Recently Deleted. With iCloud Photos on, they are deleted on all your devices.
 
 ## Privacy

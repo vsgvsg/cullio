@@ -107,6 +107,26 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         let pending = group([("c", 0.9), ("d", 0.1)])
         #expect(DeletionPlan.ids(for: [approved, pending], existing: ["a", "b", "c", "d"]) == ["b"])
     }
+    @Test func wholeGroupIsDeletedOnlyWhenRejectedAndApproved() {
+        var g = group([("a", 0.9), ("b", 0.1)], favorites: ["b"])
+        g.setApproved(true)
+        g.rejectAll()
+        #expect(DeletionPlan.ids(for: [g], existing: ["a", "b"]).isEmpty)
+        g.setApproved(true)
+        #expect(DeletionPlan.ids(for: [g], existing: ["a", "b"]) == ["a", "b"])
+        g.undoRejectAll()
+        #expect(!g.isApproved)
+        #expect(g.keepers == ["b"])
+    }
+    @Test func keepingAShotOfARejectedGroupMakesItBest() {
+        for keep in [{ (g: inout ShotGroup) in _ = g.toggleKeep("b") }, { $0.makeBest("b") }] {
+            var g = group([("a", 0.9), ("b", 0.1)])
+            g.rejectAll()
+            keep(&g)
+            #expect(g.bestID == "b")
+            #expect(g.keepers == ["b"])
+        }
+    }
     @Test func nothingDeletedWhenKeeperIsGone() {
         var g = group([("a", 0.9), ("b", 0.1), ("c", 0.2)])
         g.setApproved(true)

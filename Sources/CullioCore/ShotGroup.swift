@@ -1,12 +1,13 @@
 import Foundation
 
 /// Similar shots plus the decision about which to keep.
-/// Invariant: at least one shot is always kept.
+/// At least one shot is kept, and the best is among them, unless the user explicitly rejects the whole group.
 public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     /// In capture order.
     public let shots: [ScoredShot]
     /// What the scoring suggested, regardless of later user choices.
     public let suggestedID: String
+    /// Still set when every shot is rejected, as the one to return to.
     public private(set) var bestID: String
     public private(set) var keepers: Set<String>
     /// Only approved groups are ever deleted from.
@@ -30,9 +31,15 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     /// Where the group was taken, if any of its shots knows.
     public var cell: MapCell? { shots.lazy.compactMap(\.info.cell).first }
     public var best: ScoredShot { shots.first { $0.id == bestID }! }
+    /// "5 shots, delete 4"
+    public var summary: String {
+        "\(shots.count) shots, delete \(isRejected ? "all" : "\(rejects.count)")"
+    }
     public var rejects: [ScoredShot] { shots.filter { !keepers.contains($0.id) } }
 
-    /// Returns false if the change was refused because it would leave nothing to keep.
+    public var isRejected: Bool { keepers.isEmpty }
+
+    /// Returns false if the change was refused because it would leave nothing to keep. That takes `rejectAll`.
     @discardableResult
     public mutating func toggleKeep(_ id: String) -> Bool {
         guard shots.contains(where: { $0.id == id }) else { return false }
@@ -43,10 +50,24 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
                 bestID = shots.filter { keepers.contains($0.id) }.max { $0.score.total < $1.score.total }!.id
             }
         } else {
+            if isRejected { bestID = id }
             keepers.insert(id)
         }
         isApproved = false
         return true
+    }
+
+    /// Rejects every shot, favorites included.
+    public mutating func rejectAll() {
+        keepers = []
+        isApproved = false
+    }
+
+    /// Goes back to keeping the best shot and any favorites.
+    public mutating func undoRejectAll() {
+        guard isRejected else { return }
+        keepers = Set(shots.filter(\.info.isFavorite).map(\.id)).union([bestID])
+        isApproved = false
     }
 
     /// Makes `id` the best shot. The previous best is no longer kept, unless it is a favorite.
@@ -77,9 +98,10 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
 
 public enum DeletionPlan {
     /// IDs to delete from approved groups, given which photos still exist.
-    /// A group is skipped if none of its keepers exist any more, so the last copy is never deleted.
+    /// A group is skipped if none of its keepers exist any more, so the last copy is never deleted
+    /// unless the user rejected the whole group.
     public static func ids(for groups: [ShotGroup], existing: Set<String>) -> [String] {
-        groups.filter { $0.isApproved && !$0.keepers.isDisjoint(with: existing) }
+        groups.filter { $0.isApproved && ($0.isRejected || !$0.keepers.isDisjoint(with: existing)) }
             .flatMap(\.rejects)
             .map(\.id)
             .filter(existing.contains)

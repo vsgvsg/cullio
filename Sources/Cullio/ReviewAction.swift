@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The single-key commands for the selected group.
 enum ReviewAction: CaseIterable {
-    case previousShot, nextShot, toggleKeep, makeBest, zoom, approve
+    case previousShot, nextShot, toggleKeep, makeBest, rejectAll, zoom, approve
 
     var title: String {
         switch self {
@@ -11,6 +11,7 @@ enum ReviewAction: CaseIterable {
         case .nextShot: "Next Shot"
         case .toggleKeep: "Keep or Reject Shot"
         case .makeBest: "Make Shot the Best"
+        case .rejectAll: "Reject All or Undo"
         case .zoom: "Zoom"
         case .approve: "Approve Group"
         }
@@ -22,6 +23,7 @@ enum ReviewAction: CaseIterable {
         case .nextShot: .rightArrow
         case .toggleKeep: "k"
         case .makeBest: "b"
+        case .rejectAll: "x"
         case .zoom: "z"
         case .approve: .return
         }
@@ -37,6 +39,7 @@ enum ReviewAction: CaseIterable {
         case .nextShot: model.moveCandidate(by: 1)
         case .toggleKeep: model.toggleKeep(model.candidateID)
         case .makeBest: model.makeBest(model.candidateID)
+        case .rejectAll: model.toggleRejectAll()
         case .zoom: model.isZoomed.toggle()
         case .approve: model.toggleApproval()
         }

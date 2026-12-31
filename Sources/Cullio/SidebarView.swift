@@ -120,7 +120,7 @@ private struct GroupRow: View {
                 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.shots[0].info.date, format: .dateTime.hour().minute())
-                Text("\(group.shots.count) shots, delete \(group.rejects.count)")
+                Text(group.summary)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

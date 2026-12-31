@@ -293,7 +293,7 @@ final class LibraryModel {
     func toggleKeep(_ id: ShotInfo.ID?) {
         guard let id else { return }
         update { group in
-            if !group.toggleKeep(id) { message = "Cullio always keeps at least one photo in each group." }
+            if !group.toggleKeep(id) { message = "To delete every photo in this group, choose Reject All." }
         }
     }
 
@@ -301,6 +301,12 @@ final class LibraryModel {
         guard let id, let previous = selectedGroup?.bestID, previous != id else { return }
         update { $0.makeBest(id) }
         candidateID = previous
+    }
+
+    func toggleRejectAll() {
+        update { group in
+            if group.isRejected { group.undoRejectAll() } else { group.rejectAll() }
+        }
     }
 
     /// Approves the selected group and moves on, or takes the approval back.

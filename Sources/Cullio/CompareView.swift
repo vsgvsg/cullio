@@ -43,7 +43,7 @@ struct CompareView: View {
                 .overlay(alignment: .bottomTrailing) { KeepBadge(kept: kept).padding(4) }
                 .overlay {
                     if isBest || shot.id == model.candidateID {
-                        RoundedRectangle(cornerRadius: 12).strokeBorder(isBest ? .green : .accentColor, lineWidth: 3)
+                        RoundedRectangle(cornerRadius: 12).strokeBorder(!isBest ? .accentColor : kept ? .green : .red, lineWidth: 3)
                     }
                 }
         }
@@ -74,6 +74,10 @@ struct ReviewToolbar: ToolbarContent {
             }
             .help(isKept ? "Reject the photo on the right (K)" : "Keep the photo on the right too (K)")
             .disabled(isBusy)
+            Button(group.isRejected ? "Undo Reject All" : "Reject All",
+                   systemImage: group.isRejected ? "arrow.uturn.backward" : "xmark.bin") { model.toggleRejectAll() }
+                .help(group.isRejected ? "Keep the best photo after all (X)" : "Reject every photo in this group (X)")
+                .disabled(isBusy)
         }
         ToolbarSpacer(.fixed)
         ToolbarItem {
@@ -120,7 +124,7 @@ private struct ShotPane: View {
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 6) {
                     KeepBadge(kept: kept)
-                    Text(shot.id == group.bestID ? "Best" : kept ? "Keep" : "Reject").fontWeight(.semibold)
+                    Text(!kept ? "Reject" : shot.id == group.bestID ? "Best" : "Keep").fontWeight(.semibold)
                     Text(shot.score.total, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                 }
                 .padding(.horizontal, 12)

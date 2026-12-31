@@ -13,6 +13,8 @@ struct Session: Codable {
     var skippedCount: Int
     var collapsed: Set<DateSection.ID>
     var selection: ShotGroup.ID?
+    /// Missing in sessions saved by version 0.1.
+    var selectedSection: DateSection.ID?
 
     static var defaultURL: URL { URL.applicationSupportDirectory.appending(path: "Cullio/session.plist") }
 

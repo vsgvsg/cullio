@@ -12,6 +12,7 @@ public struct MapCell: Hashable, Codable, Sendable {
         column = Int((longitude / Self.size).rounded())
     }
 
+    var key: String { "\(row),\(column)" }
     public var latitude: Double { Double(row) * Self.size }
     public var longitude: Double { Double(column) * Self.size }
 

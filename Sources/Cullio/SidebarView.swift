@@ -11,8 +11,9 @@ struct SidebarView: View {
             // Collapsing a section clears the list's selection; keep showing the group.
             set: { if let id = $0 { model.selection = id } }
         )) {
-            ForEach(model.years) { DateSectionView(model: model, section: $0) }
+            ForEach(model.years, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
         }
+        .toolbar { ToolbarItem { filterMenu } }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -37,12 +38,31 @@ struct SidebarView: View {
                         Button("Cancel") { model.cancelScan() }.controlSize(.small)
                     }
                 } else {
-                    Text("\(model.groups.count) groups in \(model.photoCount) photos."
+                    Text("\(model.range.rawValue): \(model.groups.count) groups in \(model.photoCount) photos."
                         + (model.skippedCount == 0 ? "" : " \(model.skippedCount) couldn't be read."))
                 }
             }
             .font(.caption).foregroundStyle(.secondary).padding(8)
         }
+    }
+
+    private var filterMenu: some View {
+        Menu("Filter", systemImage: "line.3.horizontal.decrease") {
+            Picker("Photos", selection: $model.range) {
+                ForEach(ScanRange.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("Matching", selection: $model.similarity) {
+                ForEach(Similarity.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Toggle("Include Screenshots and Documents", isOn: $model.includeDocuments)
+            Divider()
+            Button("Scan Again") { model.scan() }.disabled(model.isScanning)
+        }
+        .menuIndicator(.hidden)
+        .help("Choose which photos to compare")
+        .disabled(model.isDeleting)
     }
 }
 
@@ -56,9 +76,9 @@ private struct DateSectionView: View {
             set: { if $0 { model.collapsed.remove(section.id) } else { model.collapsed.insert(section.id) } }
         )) {
             if section.id.level == .place {
-                ForEach(section.groups) { GroupRow(group: $0, source: model.source) }
+                ForEach(section.groups, id: \.sidebarItem) { GroupRow(group: $0, source: model.source) }
             } else {
-                ForEach(section.children) { DateSectionView(model: model, section: $0) }
+                ForEach(section.children, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
             }
         } label: {
             HStack {
@@ -76,7 +96,7 @@ private struct DateSectionView: View {
         case .year: start.formatted(.dateTime.year())
         case .month: start.formatted(.dateTime.month(.wide))
         case .day: start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        case .place: section.id.place ?? ""
+        case .place: section.name ?? ""
         }
     }
 }
@@ -89,17 +109,26 @@ private struct GroupRow: View {
         HStack(spacing: 10) {
             ShotImage(id: group.bestID, maxPixels: 160, source: source, fill: true)
                 .frame(width: 44, height: 44)
-                .clipShape(.rect(cornerRadius: 6))
+                .clipShape(.rect(cornerRadius: 8))
+                .overlay(alignment: .bottomTrailing) {
+                    if group.isApproved {
+                        Image(systemName: "checkmark.circle.fill")
+                            .symbolRenderingMode(.palette).foregroundStyle(.white, .green)
+                            .padding(3)
+                            .accessibilityLabel("Approved")
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.shots[0].info.date, format: .dateTime.hour().minute())
                 Text("\(group.shots.count) shots, delete \(group.rejects.count)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if group.isApproved {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Approved")
-            }
         }
         .padding(.vertical, 2)
     }
 }
+
+// The list needs its rows identified by the same type as its selection.
+private extension DateSection { var sidebarItem: SidebarItem { .section(id) } }
+private extension ShotGroup { var sidebarItem: SidebarItem { .group(id) } }

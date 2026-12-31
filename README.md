@@ -2,7 +2,7 @@
 
 A macOS app that finds similar shots in your Apple Photos library, suggests the best one, shows them
 side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision, Core Location)
-and runs on macOS 15 or later.
+and runs on macOS 26 or later.
 
 ## Build and run
 
@@ -25,7 +25,7 @@ To try it without your Photos library, point it at a folder of images. "Deleting
    joins a group only if it resembles every photo already in it.
 2. **Score.** Within a group: sharpness, Vision's aesthetics score, face capture quality, open eyes and
    resolution. The weights are in `Scorer.swift`. Favorites always win and are kept.
-3. **Review.** Return approves a group, left and right arrows change the shot on the right, K keeps or rejects it,
+3. **Review.** Select a year, month, day or place to see its groups. In a group, Return approves it, left and right arrows change the shot on the right, K keeps or rejects it,
    B makes it the best, and Z zooms both photos.
 4. **Delete.** Only approved groups are touched, and each always keeps at least one photo. macOS asks for
    confirmation, and photos go to Recently Deleted. With iCloud Photos on, they are deleted on all your devices.
@@ -54,5 +54,5 @@ over; your photos are not affected.
 ## Limits
 
 - A burst appears as one photo, and videos are ignored.
-- Screenshots and documents are skipped unless you include them in the Matching menu.
+- Screenshots and documents are skipped unless you include them in the filter menu.
 - Eye detection is a rough estimate from face landmarks, so check portraits yourself.

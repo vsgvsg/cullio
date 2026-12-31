@@ -27,6 +27,11 @@ enum Similarity: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum SidebarItem: Hashable {
+    case section(DateSection.ID)
+    case group(ShotGroup.ID)
+}
+
 @MainActor @Observable
 final class LibraryModel {
     enum Phase: Equatable {
@@ -47,21 +52,12 @@ final class LibraryModel {
     private var hasStarted = false
 
     var phase = Phase.welcome
-    var range = ScanRange.month { didSet { saveSoon() } }
-    /// Seconds. Changing it scans again once the slider rests; finished analyses are cached, so that is quick.
-    var window: TimeInterval = 60 {
-        didSet {
-            saveSoon()
-            guard window != oldValue, hasScanned, hasStarted else { return }
-            rescanTask?.cancel()
-            rescanTask = Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                if !Task.isCancelled { scan() }
-            }
-        }
-    }
-    var similarity = Similarity.normal { didSet { saveSoon() } }
-    var includeDocuments = false { didSet { saveSoon() } }
+    // Changing any of these scans again. Finished analyses are cached, so that is usually quick.
+    var range = ScanRange.month { didSet { if range != oldValue { settingChanged() } } }
+    /// Seconds.
+    var window: TimeInterval = 60 { didSet { if window != oldValue { settingChanged() } } }
+    var similarity = Similarity.normal { didSet { if similarity != oldValue { settingChanged() } } }
+    var includeDocuments = false { didSet { if includeDocuments != oldValue { settingChanged() } } }
 
     /// Whether there are results to show, even if a new scan is running.
     private(set) var hasScanned = false
@@ -70,13 +66,13 @@ final class LibraryModel {
     private var placeNames: [MapCell: String] = [:]
     var photoCount = 0
     var skippedCount = 0
-    var selection: ShotGroup.ID? {
+    var selection: SidebarItem? {
         didSet {
             guard selection != oldValue else { return }
             saveSoon()
             resetCandidate()
             // Approving moves on to the next group, which may be in a collapsed section.
-            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group, place: placeLabel)) }
+            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group.id, in: years)) }
         }
     }
     /// The shot compared with the best one.
@@ -127,7 +123,7 @@ final class LibraryModel {
         groups = session.groups
         photoCount = session.photoCount
         skippedCount = session.skippedCount
-        selection = session.selection
+        selection = session.selectedSection.map(SidebarItem.section) ?? session.selection.map(SidebarItem.group)
         collapsed = session.collapsed
         hasScanned = session.hasScanned
     }
@@ -145,12 +141,30 @@ final class LibraryModel {
         saveTask = nil
         guard let sessionURL else { return }
         // If this fails, the next launch falls back to the previous session.
+        var selectedID: ShotGroup.ID?
+        var sectionID: DateSection.ID?
+        switch selection {
+        case .group(let id): selectedID = id
+        case .section(let id): sectionID = id
+        case nil: break
+        }
         try? Session(range: range, window: window, similarity: similarity, includeDocuments: includeDocuments,
                      hasScanned: hasScanned, groups: groups, photoCount: photoCount, skippedCount: skippedCount,
-                     collapsed: collapsed, selection: selection).save(to: sessionURL)
+                     collapsed: collapsed, selection: selectedID, selectedSection: sectionID).save(to: sessionURL)
     }
 
     // MARK: Scanning
+
+    /// Scans once the settings have been left alone for a moment, so dragging the slider scans once.
+    private func settingChanged() {
+        saveSoon()
+        guard hasScanned, hasStarted else { return }
+        rescanTask?.cancel()
+        rescanTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { scan() }
+        }
+    }
 
     var isScanning: Bool { if case .scanning = phase { true } else { false } }
 
@@ -202,7 +216,7 @@ final class LibraryModel {
         skippedCount = result.skippedCount
         phase = .results
         namePlaces()
-        if !groups.contains(where: { $0.id == selection }) { selection = groups.first?.id }
+        selectSomething()
         resetCandidate()
     }
 
@@ -212,7 +226,7 @@ final class LibraryModel {
     var years: [DateSection] { DateSection.years(of: groups, place: placeLabel) }
 
     private func placeLabel(_ group: ShotGroup) -> String {
-        guard let cell = group.cell else { return "No Location" }
+        guard let cell = group.cell else { return Heading.unknownPlace }
         return placeNames[cell] ?? cell.label
     }
 
@@ -225,11 +239,39 @@ final class LibraryModel {
         }
     }
 
-    private func setName(_ name: String, for cell: MapCell) { placeNames[cell] = name }
+    private func setName(_ name: String, for cell: MapCell) {
+        placeNames[cell] = name
+        // Two areas with the same name become one section, which may have been the selected one.
+        selectSomething()
+    }
 
     // MARK: Reviewing
 
-    var selectedGroup: ShotGroup? { groups.first { $0.id == selection } }
+    var selectedGroup: ShotGroup? {
+        guard case .group(let id) = selection else { return nil }
+        return groups.first { $0.id == id }
+    }
+
+    var selectedSection: DateSection? {
+        guard case .section(let id) = selection else { return nil }
+        var level = years
+        while !level.isEmpty {
+            if let match = level.first(where: { $0.id == id }) { return match }
+            level = level.flatMap(\.children)
+        }
+        return nil
+    }
+
+    var heading: Heading? {
+        if let selectedGroup { return Heading(group: selectedGroup, place: placeLabel(selectedGroup)) }
+        return selectedSection.map { Heading(section: $0, place: placeLabel) }
+    }
+
+    /// Falls back to the first group when the selected item is gone.
+    private func selectSomething() {
+        if selectedGroup == nil, selectedSection == nil { selection = groups.first.map { .group($0.id) } }
+    }
+
     var candidate: ScoredShot? { selectedGroup?.shots.first { $0.id == candidateID } }
 
     private func resetCandidate() {
@@ -274,16 +316,17 @@ final class LibraryModel {
     }
 
     private func update(_ change: (inout ShotGroup) -> Void) {
-        guard !isDeleting, let index = groups.firstIndex(where: { $0.id == selection }) else { return }
+        guard !isDeleting, let id = selectedGroup?.id,
+              let index = groups.firstIndex(where: { $0.id == id }) else { return }
         change(&groups[index])
         if groups[index].bestID == candidateID { resetCandidate() }
     }
 
     private func selectNextPending() {
         let groups = years.flatMap(\.groups)
-        guard let index = groups.firstIndex(where: { $0.id == selection }) else { return }
+        guard let id = selectedGroup?.id, let index = groups.firstIndex(where: { $0.id == id }) else { return }
         if let next = (groups[(index + 1)...] + groups[..<index]).first(where: { !$0.isApproved }) {
-            selection = next.id
+            selection = .group(next.id)
         }
     }
 
@@ -311,7 +354,7 @@ final class LibraryModel {
                 groups = groups.compactMap { group in
                     group.shots.contains { gone.contains($0.id) } ? nil : group
                 }
-                if selectedGroup == nil { selection = groups.first?.id }
+                selectSomething()
                 message = "Deleted \(ids.count) \(ids.count == 1 ? "photo" : "photos")."
                     + (source is PhotosLibrarySource ? " You can restore them from Recently Deleted in Photos for about 30 days." : "")
             } catch {

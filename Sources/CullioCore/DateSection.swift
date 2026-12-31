@@ -9,10 +9,14 @@ public struct DateSection: Identifiable, Hashable, Sendable {
         public let level: Level
         /// For a place, the start of its day.
         public let start: Date
+        /// The map cell of the place's first group. Unlike the name, it doesn't change once a name is
+        /// looked up, so the section and its rows keep their identity.
         public let place: String?
     }
 
     public let id: ID
+    /// Only places have a name.
+    public let name: String?
     public let children: [DateSection]
     /// Every group in this section, in display order.
     public let groups: [ShotGroup]
@@ -24,36 +28,41 @@ public struct DateSection: Identifiable, Hashable, Sendable {
         sections(of: groups, levels: Level.allCases[...], calendar: calendar, place: place)
     }
 
-    /// The sections that contain `group`, outermost first.
-    public static func path(to group: ShotGroup, calendar: Calendar = .current, place: (ShotGroup) -> String) -> [ID] {
-        Level.allCases.map { id(of: group, level: $0, calendar: calendar, place: place) }
+    /// The sections that contain a group, outermost first.
+    public static func path(to groupID: ShotGroup.ID, in sections: [DateSection]) -> [ID] {
+        guard let section = sections.first(where: { $0.groups.contains { $0.id == groupID } }) else { return [] }
+        return [section.id] + path(to: groupID, in: section.children)
     }
 
     private static func sections(of groups: [ShotGroup], levels: ArraySlice<Level>, calendar: Calendar,
                                  place: (ShotGroup) -> String) -> [DateSection] {
         guard let level = levels.first else { return [] }
-        var order: [ID] = []
-        var members: [ID: [ShotGroup]] = [:]
-        for group in groups {
-            let id = id(of: group, level: level, calendar: calendar, place: place)
-            if members[id] == nil { order.append(id) }
-            members[id, default: []].append(group)
-        }
-        return order.map { id in
-            let children = sections(of: members[id]!, levels: levels.dropFirst(), calendar: calendar, place: place)
-            return DateSection(id: id, children: children,
-                               groups: children.isEmpty ? members[id]! : children.flatMap(\.groups))
-        }
-    }
-
-    private static func id(of group: ShotGroup, level: Level, calendar: Calendar, place: (ShotGroup) -> String) -> ID {
         let component: Calendar.Component = switch level {
         case .year: .year
         case .month: .month
         case .day, .place: .day
         }
-        let date = group.shots[0].info.date
-        return ID(level: level, start: calendar.dateInterval(of: component, for: date)?.start ?? date,
-                  place: level == .place ? place(group) : nil)
+        struct Key: Hashable {
+            let start: Date
+            let name: String?
+        }
+        var order: [Key] = []
+        var members: [Key: [ShotGroup]] = [:]
+        for group in groups {
+            let date = group.shots[0].info.date
+            let key = Key(start: calendar.dateInterval(of: component, for: date)?.start ?? date,
+                          name: level == .place ? place(group) : nil)
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(group)
+        }
+        return order.map { key in
+            let groups = members[key]!
+            let children = sections(of: groups, levels: levels.dropFirst(), calendar: calendar, place: place)
+            return DateSection(
+                id: ID(level: level, start: key.start, place: level == .place ? groups[0].cell?.key ?? "none" : nil),
+                name: key.name, children: children,
+                groups: children.isEmpty ? groups : children.flatMap(\.groups)
+            )
+        }
     }
 }

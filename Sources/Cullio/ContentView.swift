@@ -2,11 +2,12 @@ import CullioCore
 import SwiftUI
 
 struct ContentView: View {
-    @Bindable var model: LibraryModel
+    let model: LibraryModel
 
     var body: some View {
         content
-            .toolbar { toolbar }
+            // The title says what is selected; before a scan there is nothing to say.
+            .toolbar(removing: model.hasScanned ? nil : .title)
             .alert(model.message ?? "", isPresented: Binding(
                 get: { model.message != nil }, set: { if !$0 { model.message = nil } }
             )) { Button("OK") {} }
@@ -21,7 +22,7 @@ struct ContentView: View {
             } description: {
                 Text("Cullio finds similar photos and suggests which to keep. Photos are analyzed on this Mac and never leave it. Approximate locations are sent to Apple to look up place names. Nothing is deleted until you approve it.")
             } actions: {
-                Button("Scan Photos") { model.scan() }.buttonStyle(.borderedProminent)
+                Button("Scan Photos") { model.scan() }.buttonStyle(.glassProminent).controlSize(.large)
             }
         case .denied:
             ContentUnavailableView {
@@ -54,42 +55,35 @@ struct ContentView: View {
 
     private var results: some View {
         NavigationSplitView {
-            SidebarView(model: model).navigationSplitViewColumnWidth(min: 230, ideal: 270)
+            SidebarView(model: model).navigationSplitViewColumnWidth(min: 240, ideal: 280)
         } detail: {
-            if let group = model.selectedGroup {
-                CompareView(model: model, group: group)
-            } else {
-                ContentUnavailableView("No Similar Photos", systemImage: "checkmark.circle",
-                                       description: Text("Try a longer range, more time between photos, or looser matching."))
-            }
+            detail
+                .navigationTitle(model.heading?.title ?? "No Similar Photos")
+                .navigationSubtitle(model.heading?.subtitle ?? "")
+                .toolbar {
+                    if let group = model.selectedGroup { ReviewToolbar(model: model, group: group) }
+                    if model.approvedRejectCount > 0 {
+                        ToolbarSpacer(.fixed)
+                        ToolbarItem {
+                            Button { model.deleteApproved() } label: {
+                                Label("Delete \(model.approvedRejectCount)", systemImage: "trash").labelStyle(.titleAndIcon)
+                            }
+                            .help("Delete the rejected photos in approved groups")
+                            .disabled(model.isScanning || model.isDeleting)
+                        }
+                    }
+                }
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
-            Picker("Range", selection: $model.range) {
-                ForEach(ScanRange.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .labelsHidden()
-            .frame(width: 130)
-            .disabled(model.isScanning)
-            Menu("Matching", systemImage: "slider.horizontal.3") {
-                Picker("Similarity", selection: $model.similarity) {
-                    ForEach(Similarity.allCases) { Text($0.rawValue).tag($0) }
-                }
-                Toggle("Include Screenshots and Documents", isOn: $model.includeDocuments)
-            }
-            .disabled(model.isScanning)
-            Button("Scan", systemImage: "arrow.clockwise") { model.scan() }
-                .help("Scan with these settings")
-                .disabled(model.isScanning || model.isDeleting)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button { model.deleteApproved() } label: {
-                Text(model.approvedRejectCount == 0 ? "Delete" : "Delete \(model.approvedRejectCount)")
-            }
-            .help("Delete the rejected photos in approved groups")
-            .disabled(model.approvedRejectCount == 0 || model.phase != .results || model.isDeleting)
+    @ViewBuilder private var detail: some View {
+        if let group = model.selectedGroup {
+            CompareView(model: model, group: group)
+        } else if let section = model.selectedSection {
+            OverviewView(model: model, section: section)
+        } else {
+            ContentUnavailableView("No Similar Photos", systemImage: "checkmark.circle",
+                                   description: Text("Try a longer range, more time between photos, or looser matching."))
         }
     }
 }

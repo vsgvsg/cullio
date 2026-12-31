@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import CullioCore
 
-private func info(_ id: String, at seconds: Double = 0, size: Int = 1000, favorite: Bool = false) -> ShotInfo {
-    ShotInfo(id: id, date: Date(timeIntervalSince1970: seconds), pixelWidth: size, pixelHeight: size, isFavorite: favorite)
+private func info(_ id: String, at seconds: Double = 0, size: Int = 1000, favorite: Bool = false, cell: MapCell? = nil) -> ShotInfo {
+    ShotInfo(id: id, date: Date(timeIntervalSince1970: seconds), pixelWidth: size, pixelHeight: size, isFavorite: favorite, cell: cell)
 }
 
 private func group(_ scores: [(String, Double)], favorites: Set<String> = []) -> ShotGroup {
@@ -119,22 +119,26 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
     @Test func nestsYearsMonthsDaysAndPlaces() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
+        let beach = MapCell(latitude: 10, longitude: 20)
         // Jan 1 2024 (three times), Jan 2 2024, Feb 1 2024, Jan 1 2025
         let days = [0.0, 0.3, 0.6, 1, 31, 366].map { 1_704_067_200 + $0 * 86400 }
         let groups = days.enumerated().map { index, seconds in
-            ShotGroup(shots: [ScoredShot(info: info("\(index)", at: seconds), score: ShotScore(total: 1, resolution: 1))])
+            ShotGroup(shots: [ScoredShot(info: info("\(index)", at: seconds, cell: index == 1 ? beach : nil), score: ShotScore(total: 1, resolution: 1))])
         }
         let place: (ShotGroup) -> String = { $0.id == "1" ? "Beach" : "Home" }
         let years = DateSection.years(of: groups, calendar: calendar, place: place)
         #expect(years.map(\.groups.count) == [5, 1])
         #expect(years[0].children.map(\.groups.count) == [4, 1])
         let day = years[0].children[0].children[0]
-        #expect(day.children.map(\.id.place) == ["Home", "Beach"])
+        #expect(day.children.map(\.name) == ["Home", "Beach"])
         #expect(day.children.map { $0.groups.map(\.id) } == [["0", "2"], ["1"]])
         // Approving walks groups in the order they are shown.
         #expect(years.flatMap(\.groups).map(\.id) == ["0", "2", "1", "3", "4", "5"])
         let path = [years[0].id, years[0].children[0].id, day.id, day.children[1].id]
         #expect(Set(path).count == 4)
-        #expect(DateSection.path(to: groups[1], calendar: calendar, place: place) == path)
+        #expect(DateSection.path(to: "1", in: years) == path)
+        // Learning a place's name must not change the section's identity.
+        let renamed = DateSection.years(of: groups, calendar: calendar) { $0.id == "1" ? "Praia" : "Home" }
+        #expect(DateSection.path(to: "1", in: renamed) == path)
     }
 }

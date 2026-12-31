@@ -55,7 +55,7 @@ struct ContentView: View {
 
     private var results: some View {
         NavigationSplitView {
-            SidebarView(model: model).navigationSplitViewColumnWidth(min: 240, ideal: 280)
+            SidebarView(model: model).navigationSplitViewColumnWidth(min: 270, ideal: 300)
         } detail: {
             detail
                 .navigationTitle(model.heading?.title ?? "No Similar Photos")

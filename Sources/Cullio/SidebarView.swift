@@ -82,7 +82,10 @@ private struct DateSectionView: View {
             }
         } label: {
             HStack {
-                Text(title).fontWeight(section.id.level == .year ? .semibold : .regular).lineLimit(1).help(title)
+                Label(title, systemImage: icon)
+                    .fontWeight(section.id.level == .year ? .semibold : .regular)
+                    .lineLimit(1)
+                    .help(title)
                 Spacer()
                 Text("\(section.groups.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel("\(section.groups.count) groups")
@@ -97,6 +100,16 @@ private struct DateSectionView: View {
         case .month: start.formatted(.dateTime.month(.wide))
         case .day: start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         case .place: section.name ?? ""
+        }
+    }
+
+    private var icon: String {
+        switch section.id.level {
+        case .year: "square.stack"
+        case .month: "calendar"
+        // A calendar page with the day's number on it.
+        case .day: "\(Calendar.current.component(.day, from: section.id.start)).calendar"
+        case .place: section.groups[0].cell == nil ? "mappin.slash" : "mappin.and.ellipse"
         }
     }
 }

@@ -76,3 +76,7 @@ over; your photos are not affected.
 - Look at every group before you approve it. In a test on one person's photos, the suggested best was their own choice
   in about half of the shots, and about one group in eight mixed different shots.
 - Eye detection is a rough estimate from face landmarks, so check portraits yourself.
+
+## License
+
+[MIT](LICENSE)

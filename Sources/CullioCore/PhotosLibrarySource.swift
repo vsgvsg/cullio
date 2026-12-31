@@ -26,8 +26,10 @@ public struct PhotosLibrarySource: PhotoSource {
         return shots
     }
 
+    /// Returns nil for bursts, as if they weren't there: deleting the one photo that stands for a burst might delete
+    /// all of it. This also keeps bursts in results from an older version from being deleted.
     private func info(_ asset: PHAsset) -> ShotInfo? {
-        guard let created = asset.creationDate else { return nil }
+        guard let created = asset.creationDate, asset.burstIdentifier == nil else { return nil }
         return ShotInfo(
             id: asset.localIdentifier, date: created, modified: asset.modificationDate,
             pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight,

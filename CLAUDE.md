@@ -81,4 +81,5 @@ with `screencapture -l <window id>`.
 
 - Deleting through PhotoKit from the real library.
 - Eye-openness scoring on real faces; the thresholds in `Analyzer.eyeOpenness` are estimates.
-- Bursts appear as one photo, and videos are ignored. How PhotoKit deletes single burst members is unknown.
+- How PhotoKit deletes bursts. `PhotosLibrarySource.info` leaves out every photo with a `burstIdentifier` until that is
+  known, both when scanning and when checking before deletion.

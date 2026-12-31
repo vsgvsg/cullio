@@ -77,6 +77,8 @@ Tests and app use separate scratch paths, so they can run in parallel.
   almost always one shot, but at 0.15 to 0.25 a third were different ones. `Similarity.normal` is 0.18: had
   every group been approved unseen, 170 of 236 duplicates would have gone and 6 shots would have been lost entirely.
   At 0.25 it was 200 duplicates and 19 shots.
+- The suggested best is only a suggestion: in the same test it was the user's own choice in 58 of 114 shots, against 45 by
+  chance. `Scorer` weights fitted to those answers did no better on shots left out, so don't adjust them on small samples.
 
 ## Trying the UI without the Photos library
 
@@ -87,9 +89,13 @@ Never test against the user's real library. Use a folder of images, whose modifi
 It scans on launch, saves no session, and "deletes" into a `Deleted` subfolder, so use copies. Capture the window
 with `screencapture -l <window id>`.
 
+Test keys with the app in front. Keys sent straight to a background window skip the menu shortcuts, which hid that those
+took the arrow keys from the slider.
+
 ## Not verified yet
 
 - Deleting through PhotoKit from the real library.
+- Using the app with VoiceOver. Only what it exposes to accessibility was checked.
 - How well the eye scoring finds closed eyes. The limits in `Analyzer.eyeOpenness` come from about 170 real faces, compared
   with Core Image's blink detector, not with labels made by hand. Only 12 of those were closed, and it missed about half.
 - How PhotoKit deletes bursts. `PhotosLibrarySource.info` leaves out every photo with a `burstIdentifier` until that is

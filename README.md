@@ -53,8 +53,8 @@ area, at no more than about 50 a minute. Offline, the sidebar shows coordinates 
 
 Everything is in the app's sandbox container, `~/Library/Containers/local.cullio.app/Data/Library`:
 
-- `Application Support/Cullio/session.plist`: settings, the last results and your decisions. If it can't be read, it
-  is renamed to `session-unreadable-<time>.plist` and Cullio starts over.
+- `Application Support/Cullio/session.plist`: settings, the last results, your decisions and which groups you opened. If it can't
+  be read, it is renamed to `session-unreadable-<time>.plist` and Cullio starts over.
 - `Caches/Cullio/analysis.plist`: measurements for each photo
 - `Caches/Cullio/places.json`: place names
 
@@ -65,4 +65,6 @@ over; your photos are not affected.
 
 - Bursts and videos are ignored.
 - Screenshots and documents are skipped unless you include them in the filter menu, in the toolbar or under View.
+- Look at every group before you approve it. In a test on one person's photos, the suggested best was their own choice
+  in about half of the shots, and about one group in eight mixed different shots.
 - Eye detection is a rough estimate from face landmarks, so check portraits yourself.

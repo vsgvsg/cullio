@@ -43,7 +43,7 @@ struct ReviewCommands: Commands {
                 }
             }
             .disabled(!model.canReview)
-            Button("Approve All Groups") { model.approveAll() }
+            Button("Approve All Opened Groups") { model.approveOpened() }
                 .disabled(model.groups.isEmpty || model.phase != .results || model.isDeleting)
             Divider()
             Button("Scan") { model.scan() }.keyboardShortcut("r").disabled(model.isScanning || model.isDeleting)

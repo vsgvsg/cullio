@@ -37,6 +37,8 @@ Tests and app use separate scratch paths, so they can run in parallel.
 ## Rules for deletion
 
 - Only approved groups are deleted from, and any change to a group's decisions revokes its approval.
+- Approve All leaves out groups the user hasn't opened as they are now (`LibraryModel.opened`). Some groups mix different
+  shots, and the suggested best is often not the user's.
 - A group keeps at least one photo unless the user explicitly chose Reject All (`rejectAll`).
 - `DeletionPlan` checks again right before deleting. If a group's keepers have vanished, or any of its photos changed
   since the scan, nothing in it is deleted.
@@ -71,8 +73,10 @@ Tests and app use separate scratch paths, so they can run in parallel.
 - New `Session` fields must be optional, or existing users' saved decisions fail to load.
 - Vision returns made-up eyes, all points in one spot, for a face lower than about 8% of the image. Measure eyes on a crop
   around the face, as `Analyzer.eyeOpenness` does.
-- Vision feature print distances here: variants of one shot are mostly under 0.25, and different scenes start around
-  0.30. That was measured on wallpapers, not real snapshots.
+- Vision feature print distances don't separate shots cleanly. In a blind test on 433 real snapshots, pairs under 0.10 were
+  almost always one shot, but at 0.15 to 0.25 a third were different ones. `Similarity.normal` is 0.18: had
+  every group been approved unseen, 170 of 236 duplicates would have gone and 6 shots would have been lost entirely.
+  At 0.25 it was 200 duplicates and 19 shots.
 
 ## Trying the UI without the Photos library
 

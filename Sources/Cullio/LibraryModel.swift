@@ -21,7 +21,7 @@ enum Similarity: String, Codable, CaseIterable, Identifiable {
     var threshold: Double {
         switch self {
         case .strict: 0.15
-        case .normal: 0.25
+        case .normal: 0.18
         case .loose: 0.4
         }
     }
@@ -30,6 +30,17 @@ enum Similarity: String, Codable, CaseIterable, Identifiable {
 enum SidebarItem: Hashable {
     case section(DateSection.ID)
     case group(ShotGroup.ID)
+}
+
+/// A group as the user saw it.
+struct OpenedGroup: Codable, Equatable {
+    let photos: [ShotInfo]
+    let keepers: Set<ShotInfo.ID>
+
+    init(_ group: ShotGroup) {
+        photos = group.shots.map(\.info)
+        keepers = group.keepers
+    }
 }
 
 @MainActor @Observable
@@ -61,9 +72,17 @@ final class LibraryModel {
 
     /// Whether there are results to show, even if a new scan is running.
     private(set) var hasScanned = false
-    private(set) var groups: [ShotGroup] = [] { didSet { sortedYears = nil; saveSoon() } }
+    private(set) var groups: [ShotGroup] = [] {
+        didSet {
+            sortedYears = nil
+            saveSoon()
+            noteOpened()
+        }
+    }
     /// Outlasts `groups`, which every scan replaces.
     private var decisions = Decisions()
+    /// Every group that was shown side by side. An overview shows only one photo of each, so that doesn't count.
+    @ObservationIgnored private var opened: [ShotGroup.ID: OpenedGroup] = [:]
     var collapsed: Set<DateSection.ID> = [] { didSet { saveSoon() } }
     private var placeNames: [MapCell: String] = [:] { didSet { sortedYears = nil } }
     /// Goes up with every finished scan, so that views load their pictures again.
@@ -75,6 +94,7 @@ final class LibraryModel {
             guard selection != oldValue else { return }
             saveSoon()
             resetCandidate()
+            noteOpened()
             // Approving moves on to the next group, which may be in a collapsed section.
             if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group.id, in: years)) }
         }
@@ -150,6 +170,7 @@ final class LibraryModel {
         window = session.window
         similarity = session.similarity
         includeDocuments = session.includeDocuments
+        opened = session.opened ?? [:]
         groups = session.groups
         decisions = session.decisions ?? Decisions(madeIn: session.groups)
         photoCount = session.photoCount
@@ -182,7 +203,7 @@ final class LibraryModel {
         try? Session(range: range, window: window, similarity: similarity, includeDocuments: includeDocuments,
                      hasScanned: hasScanned, groups: groups, photoCount: photoCount, skippedCount: skippedCount,
                      collapsed: collapsed, selection: selectedID, selectedSection: sectionID,
-                     decisions: decisions).save(to: sessionURL)
+                     decisions: decisions, opened: opened).save(to: sessionURL)
     }
 
     // MARK: Scanning
@@ -352,12 +373,27 @@ final class LibraryModel {
         if !group.isApproved { selectNextPending() }
     }
 
-    func approveAll() {
+    private func noteOpened() {
+        if let group = selectedGroup { opened[group.id] = OpenedGroup(group) }
+    }
+
+    /// Leaves out groups the user hasn't opened, or that have changed since. About one in eight has a
+    /// different shot in it, which would be deleted unseen.
+    func approveOpened() {
+        var approved = 0, skipped = 0
         groups = groups.map { group in
+            if group.isApproved { return group }
+            guard opened[group.id] == OpenedGroup(group) else { skipped += 1; return group }
             var group = group
             group.setApproved(true)
             decisions.remember(group)
+            approved += 1
             return group
+        }
+        if skipped > 0 {
+            message = "Approved \(counted(approved, "group")). \(counted(skipped, "group")) "
+                + (skipped == 1 ? "was skipped, because you haven't opened it yet."
+                                : "were skipped, because you haven't opened them yet.")
         }
     }
 

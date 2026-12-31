@@ -74,7 +74,7 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
 
         try await scan(model)
         #expect(model.groups.map(\.keepers) == [["a", "b"]])
-        model.approveAll()
+        model.approveOpened()
         #expect(model.approvedRejectCount == 0)
     }
 
@@ -89,7 +89,7 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         model.makeBest("b")
         model.selection = .group("d")
         model.toggleRejectAll()
-        model.approveAll()
+        model.approveOpened()
         let decided = model.groups
 
         model.range = .month
@@ -104,11 +104,74 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         #expect(model.groups == decided)
     }
 
+    private func threeGroups() -> FakeLibrary {
+        FakeLibrary([photo("a"), photo("b", second: 1), photo("c", second: 100), photo("d", second: 101),
+                     photo("e", second: 200), photo("f", second: 201)])
+    }
+
+    @Test func approvingAllLeavesOutGroupsNobodyOpened() async throws {
+        let model = model(threeGroups())
+        try await scan(model)
+        try #require(model.groups.map(\.id) == ["a", "c", "e"])
+        model.selection = model.years.first.map { .section($0.id) }
+        model.selection = .group("c")
+        model.approveOpened()
+        #expect(model.groups.map(\.isApproved) == [true, true, false])
+        #expect(model.message == "Approved 2 groups. 1 group was skipped, because you haven't opened it yet.")
+        #expect(model.approvedRejectCount == 2)
+
+        model.message = nil
+        model.selection = .group("e")
+        model.approveOpened()
+        #expect(model.groups.map(\.isApproved) == [true, true, true])
+        #expect(model.message == nil)
+    }
+
+    @Test func groupThatChangedMustBeOpenedAgain() async throws {
+        let library = threeGroups()
+        let model = model(library)
+        try await scan(model)
+        model.selection = .group("c")
+        model.selection = .group("a")
+        await library.replace(photo("d", second: 101, favorite: true))
+        try await scan(model)
+        model.approveOpened()
+        #expect(model.groups.map(\.isApproved) == [true, false, false])
+        #expect(model.message == "Approved 1 group. 2 groups were skipped, because you haven't opened them yet.")
+    }
+
+    @Test func openedGroupsAreRememberedInTheSession() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "cullio-session-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "session.plist")
+        let library = threeGroups()
+        let first = model(library, sessionURL: url)
+        try await scan(first)
+        first.selection = .group("c")
+        first.selection = .group("a")
+        first.save()
+
+        let second = LibraryModel(source: library, sessionURL: url)
+        second.restoreSession()
+        try await scan(second)
+        second.approveOpened()
+        #expect(second.groups.map(\.isApproved) == [true, true, false])
+
+        // As saved by a version that didn't note which groups were opened.
+        var old = try #require(try Session.load(from: url))
+        old.opened = nil
+        try old.save(to: url)
+        let third = LibraryModel(source: library, sessionURL: url)
+        third.restoreSession()
+        third.approveOpened()
+        #expect(third.groups.map(\.isApproved) == [true, false, false])
+    }
+
     @Test func photoMadeFavoriteAfterTheScanIsNotDeleted() async throws {
         let library = FakeLibrary([photo("a"), photo("b", second: 1)])
         let model = model(library)
         try await scan(model)
-        model.approveAll()
+        model.approveOpened()
         await library.replace(photo("b", second: 1, favorite: true))
         try await delete(model)
         #expect(await library.photos.count == 2)
@@ -165,7 +228,7 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         #expect(model.years.isEmpty)
         try await scan(model)
         #expect(model.years.flatMap(\.groups) == model.groups)
-        model.approveAll()
+        model.approveOpened()
         #expect(model.years.flatMap(\.groups).map(\.isApproved) == [true])
     }
 }

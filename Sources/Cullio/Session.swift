@@ -17,6 +17,8 @@ struct Session: Codable {
     var selectedSection: DateSection.ID?
     /// Missing in sessions saved before decisions were kept apart from `groups`.
     var decisions: Decisions?
+    /// Missing in sessions saved when Approve All didn't leave out groups that were never opened.
+    var opened: [ShotGroup.ID: OpenedGroup]?
 
     static var defaultURL: URL { URL.applicationSupportDirectory.appending(path: "Cullio/session.plist") }
 

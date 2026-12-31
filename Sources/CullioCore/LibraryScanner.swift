@@ -9,7 +9,7 @@ public struct ScanOptions: Hashable, Sendable {
     /// Pages of a document look alike to Vision but aren't duplicates, so they are left out by default.
     public var includeDocuments: Bool
 
-    public init(since: Date? = nil, window: TimeInterval = 60, threshold: Double = 0.25, includeDocuments: Bool = false) {
+    public init(since: Date? = nil, window: TimeInterval = 60, threshold: Double = 0.18, includeDocuments: Bool = false) {
         self.since = since
         self.window = window
         self.threshold = threshold

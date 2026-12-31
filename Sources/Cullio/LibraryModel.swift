@@ -66,6 +66,8 @@ final class LibraryModel {
     private var decisions = Decisions()
     var collapsed: Set<DateSection.ID> = [] { didSet { saveSoon() } }
     private var placeNames: [MapCell: String] = [:] { didSet { sortedYears = nil } }
+    /// Goes up with every finished scan, so that views load their pictures again.
+    private(set) var scanCount = 0
     var photoCount = 0
     var skippedCount = 0
     var selection: SidebarItem? {
@@ -238,6 +240,7 @@ final class LibraryModel {
     private func show(_ result: ScanResult) {
         groups = result.groups.map(decisions.applied)
         hasScanned = true
+        scanCount += 1
         photoCount = result.photoCount
         skippedCount = result.skippedCount
         phase = .results
@@ -399,6 +402,7 @@ final class LibraryModel {
                 guard try await source.delete(ids) else { return }
                 let gone = Set(ids)
                 decisions.forget(gone)
+                photoCount -= gone.count
                 // What the user kept stays in the list as long as there is something to compare, as after a scan.
                 // Skipped groups stay as they are.
                 groups = groups.compactMap { group in
@@ -406,7 +410,7 @@ final class LibraryModel {
                 }
                 selectSomething()
                 resetCandidate()
-                message = "Deleted \(ids.count) \(ids.count == 1 ? "photo" : "photos")."
+                message = "Deleted \(counted(ids.count, "photo"))."
                     + (source is PhotosLibrarySource ? " You can restore them from Recently Deleted in Photos for about 30 days." : "")
                 if plan.skippedGroups > 0 {
                     message! += " \(plan.skippedGroups) approved \(plan.skippedGroups == 1 ? "group was" : "groups were")"

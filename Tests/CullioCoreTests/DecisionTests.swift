@@ -118,6 +118,22 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
         #expect(!g.isApproved)
         #expect(g.keepers == ["b"])
     }
+    @Test func undoingRejectAllBringsBackEveryKeeper() {
+        let fresh = group([("a", 0.9), ("b", 0.1), ("c", 0.5)])
+        var g = fresh
+        g.toggleKeep("b")
+        let before = g
+        g.rejectAll()
+        g.rejectAll()
+        // Also after a scan, such as the one at every launch.
+        var decisions = Decisions()
+        decisions.remember(g)
+        for var rejected in [g, decisions.applied(to: fresh)] {
+            #expect(rejected.isRejected)
+            rejected.undoRejectAll()
+            #expect(rejected == before)
+        }
+    }
     @Test func keepingAShotOfARejectedGroupMakesItBest() {
         for keep in [{ (g: inout ShotGroup) in _ = g.toggleKeep("b") }, { $0.makeBest("b") }] {
             var g = group([("a", 0.9), ("b", 0.1)])

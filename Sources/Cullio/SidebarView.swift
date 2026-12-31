@@ -42,7 +42,7 @@ struct SidebarView: View {
                         Button("Cancel") { model.cancelScan() }.controlSize(.small)
                     }
                 } else {
-                    Text("\(model.range.rawValue): \(model.groups.count) groups in \(model.photoCount) photos."
+                    Text("\(model.range.rawValue): \(counted(model.groups.count, "group")) in \(counted(model.photoCount, "photo"))."
                         + (model.skippedCount == 0 ? "" : " \(model.skippedCount) couldn't be read."))
                 }
             }
@@ -54,21 +54,30 @@ struct SidebarView: View {
 
     private var filterMenu: some View {
         Menu("Filter", systemImage: "line.3.horizontal.decrease") {
-            Picker("Photos", selection: $model.range) {
-                ForEach(ScanRange.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.inline)
-            Picker("Matching", selection: $model.similarity) {
-                ForEach(Similarity.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.inline)
-            Toggle("Include Screenshots and Documents", isOn: $model.includeDocuments)
+            FilterOptions(model: model)
             Divider()
             Button("Scan Again") { model.scan() }.disabled(model.isScanning)
         }
         .menuIndicator(.hidden)
         .help("Choose which photos to compare")
         .disabled(model.isDeleting)
+    }
+}
+
+/// Which photos to compare, for the toolbar and the menu bar.
+struct FilterOptions: View {
+    @Bindable var model: LibraryModel
+
+    var body: some View {
+        Picker("Photos", selection: $model.range) {
+            ForEach(ScanRange.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.inline)
+        Picker("Matching", selection: $model.similarity) {
+            ForEach(Similarity.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.inline)
+        Toggle("Include Screenshots and Documents", isOn: $model.includeDocuments)
     }
 }
 
@@ -82,7 +91,7 @@ private struct DateSectionView: View {
             set: { if $0 { model.collapsed.remove(section.id) } else { model.collapsed.insert(section.id) } }
         )) {
             if section.id.level == .place {
-                ForEach(section.groups, id: \.sidebarItem) { GroupRow(group: $0, source: model.source) }
+                ForEach(section.groups, id: \.sidebarItem) { GroupRow(group: $0, model: model) }
             } else {
                 ForEach(section.children, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
             }
@@ -94,7 +103,7 @@ private struct DateSectionView: View {
                     .help(title)
                 Spacer()
                 Text("\(section.groups.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    .accessibilityLabel("\(section.groups.count) groups")
+                    .accessibilityLabel(counted(section.groups.count, "group"))
             }
         }
     }
@@ -122,11 +131,11 @@ private struct DateSectionView: View {
 
 private struct GroupRow: View {
     let group: ShotGroup
-    let source: any PhotoSource
+    let model: LibraryModel
 
     var body: some View {
         HStack(spacing: 10) {
-            ShotImage(id: group.bestID, maxPixels: 160, source: source, fill: true)
+            ShotImage(id: group.bestID, maxPixels: 160, model: model, fill: true)
                 .frame(width: 44, height: 44)
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay(alignment: .bottomTrailing) {

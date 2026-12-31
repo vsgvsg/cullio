@@ -70,6 +70,7 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         try await delete(model)
         #expect(await library.photos.map(\.id) == ["a", "b"])
         #expect(model.groups.map(\.keepers) == [["a", "b"]])
+        #expect(model.photoCount == 2)
 
         try await scan(model)
         #expect(model.groups.map(\.keepers) == [["a", "b"]])
@@ -167,6 +168,10 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         model.approveAll()
         #expect(model.years.flatMap(\.groups).map(\.isApproved) == [true])
     }
+}
+
+@Test func countsUseTheRightPlural() {
+    #expect([0, 1, 2].map { counted($0, "group") } == ["0 groups", "1 group", "2 groups"])
 }
 
 @Suite struct ScannerCacheTests {

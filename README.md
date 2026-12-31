@@ -63,5 +63,5 @@ over; your photos are not affected.
 ## Limits
 
 - Bursts and videos are ignored.
-- Screenshots and documents are skipped unless you include them in the filter menu.
+- Screenshots and documents are skipped unless you include them in the filter menu, in the toolbar or under View.
 - Eye detection is a rough estimate from face landmarks, so check portraits yourself.

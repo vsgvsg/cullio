@@ -1,6 +1,9 @@
 import CullioCore
 import Foundation
 
+/// "1 photo", "2 photos"
+func counted(_ count: Int, _ noun: String) -> String { "\(count) \(noun)\(count == 1 ? "" : "s")" }
+
 /// The window title for what is selected: the date, with the place and time below it.
 struct Heading {
     var title: String
@@ -27,7 +30,7 @@ struct Heading {
         if !places.isEmpty { parts.append(places) }
         switch section.id.level {
         case .year, .month:
-            parts.append("\(section.groups.count) \(section.groups.count == 1 ? "group" : "groups")")
+            parts.append(counted(section.groups.count, "group"))
         case .day, .place:
             let dates = section.groups.flatMap { $0.shots.map(\.info.date) }
             let times = [dates.min()!, dates.max()!].map { $0.formatted(date: .omitted, time: .shortened) }

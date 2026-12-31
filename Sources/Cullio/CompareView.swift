@@ -17,11 +17,17 @@ struct CompareView: View {
     }
 
     private var filmstrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(group.shots) { thumbnail($0) }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(group.shots) { thumbnail($0) }
+                }
+                .padding(10)
             }
-            .padding(10)
+            .onChange(of: model.candidateID) { _, id in
+                // Must be unwrapped: an optional never equals the ids in the strip.
+                if let id { withAnimation { proxy.scrollTo(id) } }
+            }
         }
         .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -36,10 +42,12 @@ struct CompareView: View {
         let kept = group.keepers.contains(shot.id)
         let isBest = shot.id == group.bestID
         return Button { if !isBest { model.candidateID = shot.id } } label: {
-            ShotImage(id: shot.id, maxPixels: 240, source: model.source, fill: true)
+            ShotImage(id: shot.id, maxPixels: 240, model: model, fill: true)
                 .frame(width: 72, height: 72)
                 .opacity(kept ? 1 : 0.55)
                 .clipShape(.rect(cornerRadius: 12))
+                // Clipping only hides the rest of the picture. It would still take clicks meant for the next shot.
+                .contentShape(.rect(cornerRadius: 12))
                 .overlay(alignment: .bottomTrailing) { KeepBadge(kept: kept).padding(4) }
                 .overlay {
                     if isBest || shot.id == model.candidateID {
@@ -108,7 +116,7 @@ private struct ShotPane: View {
         let kept = group.keepers.contains(shot.id)
         VStack(alignment: .leading, spacing: 10) {
             GeometryReader { proxy in
-                ShotImage(id: shot.id, maxPixels: 4096, source: model.source)
+                ShotImage(id: shot.id, maxPixels: 4096, model: model)
                     .scaleEffect(model.isZoomed ? 4 : 1, anchor: model.zoomAnchor)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()

@@ -30,6 +30,11 @@ struct ReviewCommands: Commands {
     let model: LibraryModel
 
     var body: some Commands {
+        // The menu in the toolbar is missing from accessibility, so VoiceOver needs this one.
+        CommandGroup(before: .toolbar) {
+            Menu("Filter") { FilterOptions(model: model) }.disabled(!model.showsResults || model.isDeleting)
+            Divider()
+        }
         CommandMenu("Review") {
             Group {
                 ForEach(ReviewAction.allCases, id: \.self) { action in

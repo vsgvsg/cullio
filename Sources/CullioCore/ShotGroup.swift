@@ -10,6 +10,8 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     /// Still set when every shot is rejected, as the one to return to.
     public private(set) var bestID: String
     public private(set) var keepers: Set<String>
+    /// What undoing `rejectAll` goes back to. Nil in groups saved by older versions.
+    private(set) var keepersBeforeRejectAll: Set<String>?
     /// Only approved groups are ever deleted from.
     public private(set) var isApproved = false
 
@@ -56,6 +58,7 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
         } else {
             if isRejected { bestID = id }
             keepers.insert(id)
+            keepersBeforeRejectAll = nil
         }
         isApproved = false
         return true
@@ -63,14 +66,16 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
 
     /// Rejects every shot, favorites included.
     public mutating func rejectAll() {
+        if !isRejected { keepersBeforeRejectAll = keepers }
         keepers = []
         isApproved = false
     }
 
-    /// Goes back to keeping the best shot and any favorites.
+    /// Goes back to the shots that were kept before.
     public mutating func undoRejectAll() {
         guard isRejected else { return }
-        keepers = Set(shots.filter(\.info.isFavorite).map(\.id)).union([bestID])
+        keepers = keepersBeforeRejectAll ?? Set(shots.filter(\.info.isFavorite).map(\.id)).union([bestID])
+        keepersBeforeRejectAll = nil
         isApproved = false
     }
 
@@ -79,6 +84,7 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
         guard id != bestID, shots.contains(where: { $0.id == id }) else { return }
         if !best.info.isFavorite { keepers.remove(bestID) }
         keepers.insert(id)
+        keepersBeforeRejectAll = nil
         bestID = id
         isApproved = false
     }
@@ -86,9 +92,10 @@ public struct ShotGroup: Identifiable, Codable, Hashable, Sendable {
     public mutating func setApproved(_ approved: Bool) { isApproved = approved }
 
     /// Puts back earlier decisions. Unless `keepers` is empty, it must include `best`.
-    mutating func decide(best: String, keepers: Set<String>, isApproved: Bool) {
+    mutating func decide(best: String, keepers: Set<String>, beforeRejectAll: Set<String>?, isApproved: Bool) {
         bestID = best
         self.keepers = keepers
+        keepersBeforeRejectAll = keepers.isEmpty ? beforeRejectAll : nil
         self.isApproved = isApproved
     }
 

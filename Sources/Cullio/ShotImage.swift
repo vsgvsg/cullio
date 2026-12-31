@@ -19,9 +19,15 @@ private final class ImageLoader: ObservableObject {
 }
 
 struct ShotImage: View {
+    /// A scan may have found the photo edited, or downloaded from iCloud, so it is loaded again after each.
+    private struct Request: Equatable {
+        let id: String
+        let scan: Int
+    }
+
     let id: String
     let maxPixels: Int
-    let source: any PhotoSource
+    let model: LibraryModel
     var fill = false
     @StateObject private var loader = ImageLoader()
 
@@ -36,6 +42,6 @@ struct ShotImage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: id) { await loader.load(id, maxPixels: maxPixels, from: source) }
+        .task(id: Request(id: id, scan: model.scanCount)) { await loader.load(id, maxPixels: maxPixels, from: model.source) }
     }
 }

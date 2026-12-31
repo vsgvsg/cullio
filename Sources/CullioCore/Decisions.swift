@@ -13,6 +13,8 @@ public struct Decisions: Codable, Hashable, Sendable {
     private struct Choice: Codable, Hashable {
         let info: ShotInfo
         let isKept: Bool
+        /// Whether undoing Reject All keeps the photo again. Nil if its group wasn't rejected as a whole.
+        let wasKept: Bool?
         let isBest: Bool
         let isApproved: Bool
         let origin: Origin
@@ -33,6 +35,7 @@ public struct Decisions: Codable, Hashable, Sendable {
         let origin = Origin(id: UUID(), count: group.shots.count)
         for shot in group.shots {
             choices[shot.id] = Choice(info: shot.info, isKept: group.keepers.contains(shot.id),
+                                      wasKept: group.keepersBeforeRejectAll?.contains(shot.id),
                                       isBest: shot.id == group.bestID, isApproved: group.isApproved, origin: origin)
         }
     }
@@ -73,7 +76,8 @@ public struct Decisions: Codable, Hashable, Sendable {
         let isApproved = isFromOneGroup && (isSameGroup || keepers.count == shots.count)
             && shots.allSatisfy { choices[$0.id]?.isApproved == true && choices[$0.id]?.info == $0.info }
         var group = group
-        group.decide(best: bestID, keepers: keepers, isApproved: isApproved)
+        let before = Set(known.filter { $0.wasKept == true }.map(\.info.id))
+        group.decide(best: bestID, keepers: keepers, beforeRejectAll: before.isEmpty ? nil : before, isApproved: isApproved)
         return group
     }
 }

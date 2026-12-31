@@ -15,8 +15,14 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var content: some View {
+        // One branch for results, whether or not a scan is running. With two, every scan would build the window
+        // anew, and lose the scroll position and the keyboard focus.
+        if model.showsResults { results } else { placeholder }
+    }
+
+    @ViewBuilder private var placeholder: some View {
         switch model.phase {
-        case .welcome:
+        case .welcome, .results:
             ContentUnavailableView {
                 Label("Keep the Best Shot", systemImage: "photo.stack")
             } description: {
@@ -37,8 +43,6 @@ struct ContentView: View {
                      destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")!)
                 Button("Scan Again") { model.scan() }
             }
-        case .scanning where model.hasScanned:
-            results
         case .scanning(let done, let total):
             VStack(spacing: 12) {
                 if total > 0 {
@@ -51,8 +55,6 @@ struct ContentView: View {
                 Button("Cancel") { model.cancelScan() }.keyboardShortcut(.cancelAction)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .results:
-            results
         }
     }
 

@@ -22,7 +22,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
-                .overlay { ShotImage(id: group.bestID, maxPixels: 480, source: model.source, fill: true) }
+                .overlay { ShotImage(id: group.bestID, maxPixels: 480, model: model, fill: true) }
                 .clipShape(.rect(cornerRadius: 14))
                 .overlay(alignment: .topTrailing) {
                     if group.isApproved {

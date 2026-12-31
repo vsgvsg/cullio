@@ -1,7 +1,7 @@
 # Cullio
 
 A macOS app that finds similar shots in your Apple Photos library, suggests the best one, shows them
-side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision)
+side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision, Core Location)
 and runs on macOS 15 or later.
 
 ## Build and run
@@ -32,9 +32,15 @@ To try it without your Photos library, point it at a folder of images. "Deleting
 
 ## Privacy
 
-The app is sandboxed without the network entitlement, so macOS blocks it from making connections. It never
-asks Photos to download originals; photos that are only in iCloud are judged by their local thumbnail.
-Measurements are cached in the app's sandbox container.
+Photos never leave your Mac. The app is sandboxed without the network entitlement, so macOS blocks it from making
+connections itself. It never asks Photos to download originals; photos that are only in iCloud are judged by their
+local thumbnail.
+
+One thing does go online: place names in the sidebar. PhotoKit only provides coordinates, so Cullio asks Apple's
+geocoder (`CLGeocoder`), which macOS contacts on its behalf. It sends coordinates rounded to about 500 m, once per
+area, at no more than about 50 a minute. Offline, the sidebar shows coordinates instead.
+
+Place names and measurements are cached in the app's sandbox container.
 
 ## Limits
 

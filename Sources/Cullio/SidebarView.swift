@@ -1,7 +1,7 @@
 import CullioCore
 import SwiftUI
 
-/// Groups by year, month and day, with the time slider above them.
+/// Groups by year, month, day and place, with the time slider above them.
 struct SidebarView: View {
     @Bindable var model: LibraryModel
 
@@ -11,7 +11,7 @@ struct SidebarView: View {
             // Collapsing a section clears the list's selection; keep showing the group.
             set: { if let id = $0 { model.selection = id } }
         )) {
-            ForEach(DateSection.years(of: model.groups)) { DateSectionView(model: model, section: $0) }
+            ForEach(model.years) { DateSectionView(model: model, section: $0) }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
@@ -55,14 +55,14 @@ private struct DateSectionView: View {
             get: { !model.collapsed.contains(section.id) },
             set: { if $0 { model.collapsed.remove(section.id) } else { model.collapsed.insert(section.id) } }
         )) {
-            if section.id.level == .day {
+            if section.id.level == .place {
                 ForEach(section.groups) { GroupRow(group: $0, source: model.source) }
             } else {
                 ForEach(section.children) { DateSectionView(model: model, section: $0) }
             }
         } label: {
             HStack {
-                Text(section.id.start, format: format).fontWeight(section.id.level == .year ? .semibold : .regular)
+                Text(title).fontWeight(section.id.level == .year ? .semibold : .regular).lineLimit(1).help(title)
                 Spacer()
                 Text("\(section.groups.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel("\(section.groups.count) groups")
@@ -70,11 +70,13 @@ private struct DateSectionView: View {
         }
     }
 
-    private var format: Date.FormatStyle {
-        switch section.id.level {
-        case .year: .dateTime.year()
-        case .month: .dateTime.month(.wide)
-        case .day: .dateTime.weekday(.abbreviated).day().month(.abbreviated)
+    private var title: String {
+        let start = section.id.start
+        return switch section.id.level {
+        case .year: start.formatted(.dateTime.year())
+        case .month: start.formatted(.dateTime.month(.wide))
+        case .day: start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        case .place: section.id.place ?? ""
         }
     }
 }

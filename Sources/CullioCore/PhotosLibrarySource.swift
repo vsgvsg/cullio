@@ -23,7 +23,10 @@ public struct PhotosLibrarySource: PhotoSource {
                 id: asset.localIdentifier, date: created, modified: asset.modificationDate,
                 pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight,
                 isFavorite: asset.isFavorite, isEdited: asset.hasAdjustments,
-                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot)
+                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+                cell: asset.location.map {
+                    MapCell(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
+                }
             ))
         }
         return shots

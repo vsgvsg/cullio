@@ -36,6 +36,8 @@ final class LibraryModel {
 
     let source: any PhotoSource
     private let scanner: LibraryScanner
+    private let placeNamer: PlaceNamer
+    private var placeTask: Task<Void, Never>?
     private var scanTask: Task<Void, Never>?
     private var rescanTask: Task<Void, Never>?
 
@@ -59,6 +61,7 @@ final class LibraryModel {
     private(set) var hasScanned = false
     var groups: [ShotGroup] = []
     var collapsed: Set<DateSection.ID> = []
+    private var placeNames: [MapCell: String] = [:]
     var photoCount = 0
     var skippedCount = 0
     var selection: ShotGroup.ID? {
@@ -66,7 +69,7 @@ final class LibraryModel {
             guard selection != oldValue else { return }
             resetCandidate()
             // Approving moves on to the next group, which may be in a collapsed section.
-            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group)) }
+            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group, place: placeLabel)) }
         }
     }
     /// The shot compared with the best one.
@@ -82,9 +85,11 @@ final class LibraryModel {
             source = FolderSource(folder: URL(filePath: folder))
             range = .all
             scanner = LibraryScanner(source: source, cache: AnalysisCache(url: nil))
+            placeNamer = PlaceNamer(url: nil)
         } else {
             source = PhotosLibrarySource()
             scanner = LibraryScanner(source: source, cache: AnalysisCache(url: AnalysisCache.defaultURL))
+            placeNamer = PlaceNamer(url: PlaceNamer.defaultURL)
         }
     }
 
@@ -139,9 +144,31 @@ final class LibraryModel {
         photoCount = result.photoCount
         skippedCount = result.skippedCount
         phase = .results
+        namePlaces()
         if !groups.contains(where: { $0.id == selection }) { selection = groups.first?.id }
         resetCandidate()
     }
+
+    // MARK: Places
+
+    /// The groups as the sidebar shows them.
+    var years: [DateSection] { DateSection.years(of: groups, place: placeLabel) }
+
+    private func placeLabel(_ group: ShotGroup) -> String {
+        guard let cell = group.cell else { return "No Location" }
+        return placeNames[cell] ?? cell.label
+    }
+
+    private func namePlaces() {
+        placeTask?.cancel()
+        let cells = groups.compactMap(\.cell).filter { placeNames[$0] == nil }
+        guard !cells.isEmpty else { return }
+        placeTask = Task {
+            await placeNamer.resolve(cells) { cell, name in await self.setName(name, for: cell) }
+        }
+    }
+
+    private func setName(_ name: String, for cell: MapCell) { placeNames[cell] = name }
 
     // MARK: Reviewing
 
@@ -192,6 +219,7 @@ final class LibraryModel {
     }
 
     private func selectNextPending() {
+        let groups = years.flatMap(\.groups)
         guard let index = groups.firstIndex(where: { $0.id == selection }) else { return }
         if let next = (groups[(index + 1)...] + groups[..<index]).first(where: { !$0.isApproved }) {
             selection = next.id

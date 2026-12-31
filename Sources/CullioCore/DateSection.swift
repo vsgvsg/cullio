@@ -1,50 +1,59 @@
 import Foundation
 
-/// A year, month or day of groups. Years contain months, months contain days, days contain groups.
+/// A year, month, day or place of groups, nested in that order. Places contain the groups.
 public struct DateSection: Identifiable, Hashable, Sendable {
-    public enum Level: Hashable, Sendable, CaseIterable { case year, month, day }
+    public enum Level: Hashable, Sendable, CaseIterable { case year, month, day, place }
 
     /// The level matters: January 1 starts a year, a month and a day at the same instant.
     public struct ID: Hashable, Sendable {
         public let level: Level
+        /// For a place, the start of its day.
         public let start: Date
+        public let place: String?
     }
 
     public let id: ID
     public let children: [DateSection]
-    /// Every group in this section, including those of its children.
+    /// Every group in this section, in display order.
     public let groups: [ShotGroup]
 
-    /// Keeps the order of `groups`, which must be sorted by date.
-    public static func years(of groups: [ShotGroup], calendar: Calendar = .current) -> [DateSection] {
-        sections(of: groups, levels: Level.allCases[...], calendar: calendar)
+    /// Sections and groups appear in the order of `groups`, which must be sorted by date.
+    /// Returning to a place later in the day adds to its section.
+    public static func years(of groups: [ShotGroup], calendar: Calendar = .current,
+                             place: (ShotGroup) -> String) -> [DateSection] {
+        sections(of: groups, levels: Level.allCases[...], calendar: calendar, place: place)
     }
 
     /// The sections that contain `group`, outermost first.
-    public static func path(to group: ShotGroup, calendar: Calendar = .current) -> [ID] {
-        Level.allCases.map { id(of: group, level: $0, calendar: calendar) }
+    public static func path(to group: ShotGroup, calendar: Calendar = .current, place: (ShotGroup) -> String) -> [ID] {
+        Level.allCases.map { id(of: group, level: $0, calendar: calendar, place: place) }
     }
 
-    private static func sections(of groups: [ShotGroup], levels: ArraySlice<Level>, calendar: Calendar) -> [DateSection] {
+    private static func sections(of groups: [ShotGroup], levels: ArraySlice<Level>, calendar: Calendar,
+                                 place: (ShotGroup) -> String) -> [DateSection] {
         guard let level = levels.first else { return [] }
-        var runs: [(id: ID, groups: [ShotGroup])] = []
+        var order: [ID] = []
+        var members: [ID: [ShotGroup]] = [:]
         for group in groups {
-            let id = id(of: group, level: level, calendar: calendar)
-            if runs.last?.id == id { runs[runs.count - 1].groups.append(group) } else { runs.append((id, [group])) }
+            let id = id(of: group, level: level, calendar: calendar, place: place)
+            if members[id] == nil { order.append(id) }
+            members[id, default: []].append(group)
         }
-        return runs.map {
-            DateSection(id: $0.id, children: sections(of: $0.groups, levels: levels.dropFirst(), calendar: calendar),
-                        groups: $0.groups)
+        return order.map { id in
+            let children = sections(of: members[id]!, levels: levels.dropFirst(), calendar: calendar, place: place)
+            return DateSection(id: id, children: children,
+                               groups: children.isEmpty ? members[id]! : children.flatMap(\.groups))
         }
     }
 
-    private static func id(of group: ShotGroup, level: Level, calendar: Calendar) -> ID {
+    private static func id(of group: ShotGroup, level: Level, calendar: Calendar, place: (ShotGroup) -> String) -> ID {
         let component: Calendar.Component = switch level {
         case .year: .year
         case .month: .month
-        case .day: .day
+        case .day, .place: .day
         }
         let date = group.shots[0].info.date
-        return ID(level: level, start: calendar.dateInterval(of: component, for: date)?.start ?? date)
+        return ID(level: level, start: calendar.dateInterval(of: component, for: date)?.start ?? date,
+                  place: level == .place ? place(group) : nil)
     }
 }

@@ -27,6 +27,8 @@ public struct ShotGroup: Identifiable, Hashable, Sendable {
         keepers = Set(favorites.map(\.id)).union([best.id])
     }
 
+    /// Where the group was taken, if any of its shots knows.
+    public var cell: MapCell? { shots.lazy.compactMap(\.info.cell).first }
     public var best: ScoredShot { shots.first { $0.id == bestID }! }
     public var rejects: [ScoredShot] { shots.filter { !keepers.contains($0.id) } }
 

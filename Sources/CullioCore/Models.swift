@@ -11,9 +11,11 @@ public struct ShotInfo: Identifiable, Hashable, Sendable {
     public let isFavorite: Bool
     public let isEdited: Bool
     public let isScreenshot: Bool
+    /// Where the photo was taken, to within about 500 m.
+    public let cell: MapCell?
 
     public init(id: String, date: Date, modified: Date? = nil, pixelWidth: Int, pixelHeight: Int,
-                isFavorite: Bool = false, isEdited: Bool = false, isScreenshot: Bool = false) {
+                isFavorite: Bool = false, isEdited: Bool = false, isScreenshot: Bool = false, cell: MapCell? = nil) {
         self.id = id
         self.date = date
         self.modified = modified
@@ -22,6 +24,7 @@ public struct ShotInfo: Identifiable, Hashable, Sendable {
         self.isFavorite = isFavorite
         self.isEdited = isEdited
         self.isScreenshot = isScreenshot
+        self.cell = cell
     }
 
     public var pixelCount: Int { pixelWidth * pixelHeight }

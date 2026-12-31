@@ -21,10 +21,18 @@ public struct FolderSource: PhotoSource {
                   let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             else { return nil }
             return ShotInfo(id: url.lastPathComponent, date: modified, modified: modified,
-                            pixelWidth: width, pixelHeight: height)
+                            pixelWidth: width, pixelHeight: height, cell: cell(properties))
         }
         .filter { date == nil || $0.date >= date! }
         .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+    }
+
+    private func cell(_ properties: [CFString: Any]) -> MapCell? {
+        guard let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any],
+              let latitude = gps[kCGImagePropertyGPSLatitude] as? Double,
+              let longitude = gps[kCGImagePropertyGPSLongitude] as? Double else { return nil }
+        return MapCell(latitude: gps[kCGImagePropertyGPSLatitudeRef] as? String == "S" ? -latitude : latitude,
+                       longitude: gps[kCGImagePropertyGPSLongitudeRef] as? String == "W" ? -longitude : longitude)
     }
 
     public func image(for id: String, maxPixels: Int) async -> CGImage? {

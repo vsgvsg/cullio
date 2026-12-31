@@ -19,7 +19,7 @@ struct ContentView: View {
             ContentUnavailableView {
                 Label("Keep the Best Shot", systemImage: "photo.stack")
             } description: {
-                Text("Cullio finds similar photos and suggests which to keep. Everything happens on this Mac, and nothing is deleted until you approve it.")
+                Text("Cullio finds similar photos and suggests which to keep. Photos are analyzed on this Mac and never leave it. Approximate locations are sent to Apple to look up place names. Nothing is deleted until you approve it.")
             } actions: {
                 Button("Scan Photos") { model.scan() }.buttonStyle(.borderedProminent)
             }

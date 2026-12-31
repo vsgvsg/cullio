@@ -11,7 +11,8 @@ struct Session: Codable {
     var groups: [ShotGroup]
     var photoCount: Int
     var skippedCount: Int
-    var collapsed: Set<DateSection.ID>
+    /// No longer used, but older versions can't read a session without it.
+    var collapsed: Set<DateSection.ID> = []
     var selection: ShotGroup.ID?
     /// Missing in sessions saved by version 0.1.
     var selectedSection: DateSection.ID?

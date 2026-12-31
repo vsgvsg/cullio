@@ -10,7 +10,7 @@ struct OverviewView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 16)], spacing: 20) {
                 ForEach(section.groups.sorted { $0.shots[0].info.date < $1.shots[0].info.date }) { group in
-                    Button { model.selection = .group(group.id) } label: { card(group) }
+                    Button { model.open(group.id) } label: { card(group) }
                         .buttonStyle(.plain)
                 }
             }

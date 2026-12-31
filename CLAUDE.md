@@ -57,6 +57,8 @@ Tests and app use separate scratch paths, so they can run in parallel.
 - `CLGeocoder` is deprecated, but MapKit's replacement has no neighborhood names except through deprecated API.
 - Follow Apple's own apps, Mail in particular: the title shows the selection (date, then place and time), never the
   app name; sidebar rows use plain `Label` icons; actions are in the toolbar.
+- The sidebar starts with every section collapsed, so `LibraryModel.expanded` isn't saved. Moving on after an approval
+  opens it down to the next group and scrolls there.
 
 ## Gotchas
 

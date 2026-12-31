@@ -30,6 +30,7 @@ To try it without your Photos library, point it at a folder of images. "Deleting
    resolution. The weights are in `Scorer.swift`. Favorites always win and are kept.
 3. **Review.** Select a year, month, day or place to see its groups. In a group, Return approves it, left and right arrows change the shot on the right, K keeps or rejects it,
    B makes it the best, X rejects the whole group, and Z zooms both photos.
+   Approving moves on to the next group, and the sidebar opens down to it. At launch only the years are showing.
    Review > Approve All Opened Groups approves every group you have looked at, and says how many it skipped.
 4. **Delete.** Only approved groups are touched, and each keeps at least one photo unless you reject the whole group. macOS asks for
    confirmation, and photos go to Recently Deleted. With iCloud Photos on, they are deleted on all your devices.

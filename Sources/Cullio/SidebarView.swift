@@ -7,12 +7,20 @@ struct SidebarView: View {
     @FocusState private var isSliderFocused: Bool
 
     var body: some View {
-        List(selection: Binding(
-            get: { model.selection },
-            // Collapsing a section clears the list's selection; keep showing the group.
-            set: { if let id = $0 { model.selection = id } }
-        )) {
-            ForEach(model.years, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
+        ScrollViewReader { proxy in
+            List(selection: Binding(
+                get: { model.selection },
+                // Collapsing a section clears the list's selection; keep showing the group.
+                set: { if let id = $0 { model.selection = id } }
+            )) {
+                ForEach(model.years, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
+            }
+            // Approving moves on to the next group, which may be out of sight. If its section was collapsed, the list
+            // has no row for it until after this update.
+            .onChange(of: model.selection) { _, item in
+                guard let item else { return }
+                DispatchQueue.main.async { withAnimation { proxy.scrollTo(item) } }
+            }
         }
         .toolbar { ToolbarItem { filterMenu } }
         .safeAreaBar(edge: .top, spacing: 0) {
@@ -87,8 +95,8 @@ private struct DateSectionView: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: Binding(
-            get: { !model.collapsed.contains(section.id) },
-            set: { if $0 { model.collapsed.remove(section.id) } else { model.collapsed.insert(section.id) } }
+            get: { model.expanded.contains(section.id) },
+            set: { if $0 { model.expanded.insert(section.id) } else { model.expanded.remove(section.id) } }
         )) {
             if section.id.level == .place {
                 ForEach(section.groups, id: \.sidebarItem) { GroupRow(group: $0, model: model) }

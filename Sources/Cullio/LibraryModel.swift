@@ -83,7 +83,8 @@ final class LibraryModel {
     private var decisions = Decisions()
     /// Every group that was shown side by side. An overview shows only one photo of each, so that doesn't count.
     @ObservationIgnored private var opened: [ShotGroup.ID: OpenedGroup] = [:]
-    var collapsed: Set<DateSection.ID> = [] { didSet { saveSoon() } }
+    /// The other sections in the sidebar are collapsed. Not saved, so every launch starts with only the years.
+    var expanded: Set<DateSection.ID> = []
     private var placeNames: [MapCell: String] = [:] { didSet { sortedYears = nil } }
     /// Goes up with every finished scan, so that views load their pictures again.
     private(set) var scanCount = 0
@@ -95,8 +96,6 @@ final class LibraryModel {
             saveSoon()
             resetCandidate()
             noteOpened()
-            // Approving moves on to the next group, which may be in a collapsed section.
-            if let group = selectedGroup { collapsed.subtract(DateSection.path(to: group.id, in: years)) }
         }
     }
     /// The shot compared with the best one.
@@ -176,7 +175,6 @@ final class LibraryModel {
         photoCount = session.photoCount
         skippedCount = session.skippedCount
         selection = session.selectedSection.map(SidebarItem.section) ?? session.selection.map(SidebarItem.group)
-        collapsed = session.collapsed
         hasScanned = session.hasScanned
     }
 
@@ -202,7 +200,7 @@ final class LibraryModel {
         }
         try? Session(range: range, window: window, similarity: similarity, includeDocuments: includeDocuments,
                      hasScanned: hasScanned, groups: groups, photoCount: photoCount, skippedCount: skippedCount,
-                     collapsed: collapsed, selection: selectedID, selectedSection: sectionID,
+                     selection: selectedID, selectedSection: sectionID,
                      decisions: decisions, opened: opened).save(to: sessionURL)
     }
 
@@ -327,9 +325,18 @@ final class LibraryModel {
         return selectedSection.map { Heading(section: $0, place: placeLabel) }
     }
 
+    /// Selects a group and opens the sidebar down to it.
+    func open(_ id: ShotGroup.ID) {
+        selection = .group(id)
+        expanded.formUnion(DateSection.path(to: id, in: years))
+    }
+
     /// Falls back to the first group when the selected item is gone.
     private func selectSomething() {
-        if selectedGroup == nil, selectedSection == nil { selection = groups.first.map { .group($0.id) } }
+        guard selectedGroup == nil, selectedSection == nil else { return }
+        guard let first = groups.first else { selection = nil; return }
+        // At launch the sidebar stays collapsed.
+        if expanded.isEmpty { selection = .group(first.id) } else { open(first.id) }
     }
 
     var candidate: ScoredShot? { selectedGroup?.shots.first { $0.id == candidateID } }
@@ -413,7 +420,7 @@ final class LibraryModel {
         let groups = years.flatMap(\.groups)
         guard let id = selectedGroup?.id, let index = groups.firstIndex(where: { $0.id == id }) else { return }
         if let next = (groups[(index + 1)...] + groups[..<index]).first(where: { !$0.isApproved }) {
-            selection = .group(next.id)
+            open(next.id)
         }
     }
 

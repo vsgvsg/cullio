@@ -223,6 +223,28 @@ private func photo(_ id: String, daysAgo: Double = 0, second: Double = 0, favori
         #expect(try Data(contentsOf: folder.appending(path: files[0])) == Data("damaged".utf8))
     }
 
+    @Test func sidebarStartsCollapsedAndFollowsApprovals() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "cullio-session-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "session.plist")
+        let library = FakeLibrary([photo("a", daysAgo: 3), photo("b", daysAgo: 3, second: 1), photo("c"), photo("d", second: 1)])
+        let first = model(library, sessionURL: url)
+        try await scan(first)
+        #expect(first.selectedGroup?.id == "a")
+        #expect(first.expanded.isEmpty)
+        first.toggleApproval()
+        #expect(first.selectedGroup?.id == "c")
+        #expect(first.expanded == Set(DateSection.path(to: "c", in: first.years)))
+        #expect(first.expanded.count == 4)
+        first.save()
+
+        let second = LibraryModel(source: library, sessionURL: url)
+        second.restoreSession()
+        try await scan(second)
+        #expect(second.selectedGroup?.id == "c")
+        #expect(second.expanded.isEmpty)
+    }
+
     @Test func sectionsFollowTheGroups() async throws {
         let model = model(FakeLibrary([photo("a"), photo("b", second: 1)]))
         #expect(model.years.isEmpty)

@@ -82,6 +82,21 @@ Tests and app use separate scratch paths, so they can run in parallel.
 - The suggested best is only a suggestion: in the same test it was the user's own choice in 58 of 114 shots, against 45 by
   chance. `Scorer` weights fitted to those answers did no better on shots left out, so don't adjust them on small samples.
 
+## Releases
+
+The version is in `Support/Info.plist`; the tag is `v` plus the version. Builds contain debug info with source paths, and
+so the user's name and folders. Plain `strings` doesn't show them. Remove it before zipping, then sign again:
+
+    strip -S build/Cullio.app/Contents/MacOS/Cullio
+    codesign --force --sign "Cullio Local Signing" --entitlements Support/Cullio.entitlements build/Cullio.app
+    grep -ac "/Users/" build/Cullio.app/Contents/MacOS/Cullio    # must print 0
+    ditto -c -k --norsrc --keepParent build/Cullio.app Cullio-<version>.zip
+
+Releases are for Apple silicon only and aren't notarized, so the release text must explain System Settings >
+Privacy & Security > Open Anyway. Create them as drafts; the user decides when to publish.
+
+`docs/icon.png`, shown in the README, is a cropped, smaller copy of `Support/AppIcon.png`. Replace both together.
+
 ## Trying the UI without the Photos library
 
 Never test against the user's real library. Use a folder of images, whose modification dates count as capture dates:
@@ -100,6 +115,7 @@ took the arrow keys from the slider.
 
 ## Not verified yet
 
+- Downloading a release and opening it on another Mac. The Open Anyway steps come from Apple's support page.
 - Using the app with VoiceOver. Only what it exposes to accessibility was checked.
 - How well the eye scoring finds closed eyes. The limits in `Analyzer.eyeOpenness` come from about 170 real faces, compared
   with Core Image's blink detector, not with labels made by hand. Only 12 of those were closed, and it missed about half.

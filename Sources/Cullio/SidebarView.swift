@@ -15,7 +15,7 @@ struct SidebarView: View {
             ForEach(model.years, id: \.sidebarItem) { DateSectionView(model: model, section: $0) }
         }
         .toolbar { ToolbarItem { filterMenu } }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .safeAreaBar(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Taken within")
@@ -34,7 +34,7 @@ struct SidebarView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             Group {
                 if case .scanning(let done, let total) = model.phase {
                     HStack {
@@ -48,6 +48,8 @@ struct SidebarView: View {
             }
             .font(.caption).foregroundStyle(.secondary).padding(8)
         }
+        // The default fades rows out gradually, and they still show faintly behind the text.
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 
     private var filterMenu: some View {

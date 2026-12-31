@@ -94,9 +94,12 @@ with `screencapture -l <window id>`.
 Test keys with the app in front. Keys sent straight to a background window skip the menu shortcuts, which hid that those
 took the arrow keys from the slider.
 
+## Verified by the user
+
+- Deleting through PhotoKit: by 2026-12-31 the user had removed hundreds of photos from their real library with the app.
+
 ## Not verified yet
 
-- Deleting through PhotoKit from the real library.
 - Using the app with VoiceOver. Only what it exposes to accessibility was checked.
 - How well the eye scoring finds closed eyes. The limits in `Analyzer.eyeOpenness` come from about 170 real faces, compared
   with Core Image's blink detector, not with labels made by hand. Only 12 of those were closed, and it missed about half.

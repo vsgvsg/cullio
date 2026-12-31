@@ -1,0 +1,43 @@
+# Cullio
+
+A macOS app that finds similar shots in your Apple Photos library, suggests the best one, shows them
+side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision)
+and runs on macOS 15 or later.
+
+## Build and run
+
+    scripts/build-app.sh
+    open build/Cullio.app
+
+This needs only the Xcode Command Line Tools. `scripts/test.sh` runs the tests.
+
+macOS asks for Photos access on the first scan. The default ad hoc signature changes when the code does,
+so macOS may ask again after a rebuild. Set `CODESIGN_IDENTITY` to a certificate name to avoid that.
+
+To try it without your Photos library, point it at a folder of images. "Deleting" then moves files into a
+`Deleted` subfolder. The sandbox blocks folder access, so run the unbundled binary:
+
+    CULLIO_FOLDER=~/some/folder .build/app/release/Cullio
+
+## How it works
+
+1. **Group.** Shots taken close together (1 minute by default) are compared with Vision feature prints. A shot
+   joins a group only if it resembles every photo already in it.
+2. **Score.** Within a group: sharpness, Vision's aesthetics score, face capture quality, open eyes and
+   resolution. The weights are in `Scorer.swift`. Favorites always win and are kept.
+3. **Review.** Return approves a group, left and right arrows change the shot on the right, K keeps or rejects it,
+   B makes it the best, and Z zooms both photos.
+4. **Delete.** Only approved groups are touched, and each always keeps at least one photo. macOS asks for
+   confirmation, and photos go to Recently Deleted. With iCloud Photos on, they are deleted on all your devices.
+
+## Privacy
+
+The app is sandboxed without the network entitlement, so macOS blocks it from making connections. It never
+asks Photos to download originals; photos that are only in iCloud are judged by their local thumbnail.
+Measurements are cached in the app's sandbox container.
+
+## Limits
+
+- A burst appears as one photo, and videos are ignored.
+- Screenshots and documents are skipped unless you include them in the Matching menu.
+- Eye detection is a rough estimate from face landmarks, so check portraits yourself.

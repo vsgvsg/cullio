@@ -1,0 +1,209 @@
+import CullioCore
+import Foundation
+import SwiftUI
+
+enum ScanRange: String, CaseIterable, Identifiable {
+    case month = "Last 30 Days", year = "Last Year", all = "All Photos"
+    var id: Self { self }
+    var since: Date? {
+        switch self {
+        case .month: Calendar.current.date(byAdding: .day, value: -30, to: .now)
+        case .year: Calendar.current.date(byAdding: .year, value: -1, to: .now)
+        case .all: nil
+        }
+    }
+}
+
+enum Similarity: String, CaseIterable, Identifiable {
+    case strict = "Nearly Identical", normal = "Similar", loose = "Loosely Similar"
+    var id: Self { self }
+    var threshold: Double {
+        switch self {
+        case .strict: 0.15
+        case .normal: 0.25
+        case .loose: 0.4
+        }
+    }
+}
+
+@MainActor @Observable
+final class LibraryModel {
+    enum Phase: Equatable {
+        case welcome, denied
+        case scanning(done: Int, total: Int)
+        case results
+    }
+
+    let source: any PhotoSource
+    private let scanner: LibraryScanner
+    private var scanTask: Task<Void, Never>?
+
+    var phase = Phase.welcome
+    var range = ScanRange.month
+    var window: TimeInterval = 60
+    var similarity = Similarity.normal
+    var includeDocuments = false
+
+    var groups: [ShotGroup] = []
+    var photoCount = 0
+    var skippedCount = 0
+    var selection: ShotGroup.ID? { didSet { if selection != oldValue { resetCandidate() } } }
+    /// The shot compared with the best one.
+    var candidateID: ShotInfo.ID?
+    var isZoomed = false
+    var zoomAnchor = UnitPoint.center
+
+    var isDeleting = false
+    var message: String?
+
+    init() {
+        if let folder = ProcessInfo.processInfo.environment["CULLIO_FOLDER"] {
+            source = FolderSource(folder: URL(filePath: folder))
+            scanner = LibraryScanner(source: source, cache: AnalysisCache(url: nil))
+        } else {
+            source = PhotosLibrarySource()
+            scanner = LibraryScanner(source: source, cache: AnalysisCache(url: AnalysisCache.defaultURL))
+        }
+    }
+
+    // MARK: Scanning
+
+    var isScanning: Bool { if case .scanning = phase { true } else { false } }
+
+    func scan() {
+        guard !isDeleting else { return }
+        scanTask?.cancel()
+        phase = .scanning(done: 0, total: 0)
+        let options = ScanOptions(since: range.since, window: window, threshold: similarity.threshold,
+                                  includeDocuments: includeDocuments)
+        scanTask = Task {
+            guard await source.requestAccess() else {
+                if !Task.isCancelled { phase = .denied }
+                return
+            }
+            do {
+                let result = try await scanner.scan(options) { done, total in
+                    await self.report(done: done, total: total)
+                }
+                guard !Task.isCancelled else { return }
+                show(result)
+            } catch {
+                // A cancelled scan was either replaced or already put back by `cancelScan`.
+                guard !Task.isCancelled else { return }
+                phase = groups.isEmpty ? .welcome : .results
+                message = "The scan failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func cancelScan() {
+        scanTask?.cancel()
+        phase = groups.isEmpty ? .welcome : .results
+    }
+
+    private func report(done: Int, total: Int) {
+        if !Task.isCancelled { phase = .scanning(done: done, total: total) }
+    }
+
+    private func show(_ result: ScanResult) {
+        let old = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0) })
+        groups = result.groups.map { group in
+            var group = group
+            if let previous = old[group.id] { group.adoptDecisions(from: previous) }
+            return group
+        }
+        photoCount = result.photoCount
+        skippedCount = result.skippedCount
+        phase = .results
+        if !groups.contains(where: { $0.id == selection }) { selection = groups.first?.id }
+        resetCandidate()
+    }
+
+    // MARK: Reviewing
+
+    var selectedGroup: ShotGroup? { groups.first { $0.id == selection } }
+    var candidate: ScoredShot? { selectedGroup?.shots.first { $0.id == candidateID } }
+
+    private func resetCandidate() {
+        guard let group = selectedGroup else { candidateID = nil; return }
+        candidateID = group.shots.filter { $0.id != group.bestID }.max { $0.score.total < $1.score.total }?.id
+        isZoomed = false
+    }
+
+    func moveCandidate(by step: Int) {
+        guard let group = selectedGroup else { return }
+        let others = group.shots.filter { $0.id != group.bestID }
+        guard let index = others.firstIndex(where: { $0.id == candidateID }) else { return }
+        candidateID = others[(index + step + others.count) % others.count].id
+    }
+
+    func toggleKeep(_ id: ShotInfo.ID?) {
+        guard let id else { return }
+        update { group in
+            if !group.toggleKeep(id) { message = "Cullio always keeps at least one photo in each group." }
+        }
+    }
+
+    func makeBest(_ id: ShotInfo.ID?) {
+        guard let id, let previous = selectedGroup?.bestID, previous != id else { return }
+        update { $0.makeBest(id) }
+        candidateID = previous
+    }
+
+    /// Approves the selected group and moves on, or takes the approval back.
+    func toggleApproval() {
+        guard let group = selectedGroup else { return }
+        update { $0.setApproved(!group.isApproved) }
+        if !group.isApproved { selectNextPending() }
+    }
+
+    func approveAll() {
+        for index in groups.indices { groups[index].setApproved(true) }
+    }
+
+    private func update(_ change: (inout ShotGroup) -> Void) {
+        guard !isDeleting, let index = groups.firstIndex(where: { $0.id == selection }) else { return }
+        change(&groups[index])
+        if groups[index].bestID == candidateID { resetCandidate() }
+    }
+
+    private func selectNextPending() {
+        guard let index = groups.firstIndex(where: { $0.id == selection }) else { return }
+        if let next = (groups[(index + 1)...] + groups[..<index]).first(where: { !$0.isApproved }) {
+            selection = next.id
+        }
+    }
+
+    // MARK: Deleting
+
+    var approvedRejectCount: Int { groups.filter(\.isApproved).reduce(0) { $0 + $1.rejects.count } }
+
+    func deleteApproved() {
+        guard !isDeleting, !isScanning else { return }
+        isDeleting = true
+        Task {
+            defer { isDeleting = false }
+            let approved = groups.filter(\.isApproved)
+            // The library may have changed since the scan, so look again right before deleting.
+            let existing = await source.existing(approved.flatMap { $0.shots.map(\.id) })
+            let ids = DeletionPlan.ids(for: approved, existing: existing)
+            guard !ids.isEmpty else {
+                message = "Nothing was deleted, because the library has changed. Scan again to refresh."
+                return
+            }
+            do {
+                guard try await source.delete(ids) else { return }
+                let gone = Set(ids)
+                // Groups whose keeper had vanished were left alone and stay in the list.
+                groups = groups.compactMap { group in
+                    group.shots.contains { gone.contains($0.id) } ? nil : group
+                }
+                if selectedGroup == nil { selection = groups.first?.id }
+                message = "Deleted \(ids.count) \(ids.count == 1 ? "photo" : "photos")."
+                    + (source is PhotosLibrarySource ? " You can restore them from Recently Deleted in Photos for about 30 days." : "")
+            } catch {
+                message = "The photos could not be deleted: \(error.localizedDescription)"
+            }
+        }
+    }
+}

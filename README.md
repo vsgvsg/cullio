@@ -1,4 +1,4 @@
-# Cullio
+# <img src="docs/icon.png" width="48" height="48" align="absmiddle" alt=""> Cullio
 
 **Your photos never leave your Mac.** Cullio is a private macOS app that finds similar shots in your Apple Photos
 library, suggests the best one, shows them side by side, and deletes the ones you reject.

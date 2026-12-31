@@ -61,8 +61,12 @@ private func group(_ scores: [(String, Double)], favorites: Set<String> = []) ->
     @Test func eyeRatioIgnoresHeadTilt() {
         let eye = [CGPoint(x: 0, y: 0), CGPoint(x: 5, y: 1.5), CGPoint(x: 10, y: 0), CGPoint(x: 5, y: -1.5)]
         let tilted = eye.map { CGPoint(x: $0.x * 0.6 - $0.y * 0.8, y: $0.x * 0.8 + $0.y * 0.6) }
-        #expect(abs(Analyzer.aspectRatio(eye) - 0.3) < 1e-9)
-        #expect(abs(Analyzer.aspectRatio(tilted) - 0.3) < 1e-9)
+        #expect(abs(Analyzer.aspectRatio(eye)! - 0.3) < 1e-9)
+        #expect(abs(Analyzer.aspectRatio(tilted)! - 0.3) < 1e-9)
+    }
+    @Test func eyesThatWereNotFoundAreNotClosed() {
+        #expect(Analyzer.aspectRatio(Array(repeating: CGPoint(x: -298.67, y: 1024), count: 6)) == nil)
+        #expect(Analyzer.aspectRatio([]) == nil)
     }
 }
 

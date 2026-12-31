@@ -9,7 +9,7 @@ public actor AnalysisCache {
 
     private struct File: Codable {
         /// Raise whenever `Analyzer` changes what it measures.
-        static let currentVersion = 1
+        static let currentVersion = 2
         var version = File.currentVersion
         var entries: [String: Entry]
     }

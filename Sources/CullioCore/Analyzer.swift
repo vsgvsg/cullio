@@ -10,11 +10,12 @@ public enum Analyzer {
         // The rest only refines the score, so a failure there should not drop the photo.
         let look = try? await handler.perform(CalculateImageAestheticsScoresRequest())
         let quality = (try? await handler.perform(DetectFaceCaptureQualityRequest())) ?? []
-        let faces = quality.isEmpty ? [] : (try? await handler.perform(DetectFaceLandmarksRequest())) ?? []
 
-        let size = CGSize(width: image.width, height: image.height)
-        let eyes = faces.filter { $0.boundingBox.height * size.height >= 60 }
-            .compactMap { $0.landmarks.map { eyeOpenness($0, imageSize: size) } }
+        var eyes: [Double] = []
+        for face in quality {
+            let box = face.boundingBox.toImageCoordinates(CGSize(width: image.width, height: image.height), origin: .upperLeft)
+            if box.height >= 60, let openness = await eyeOpenness(of: box, in: image) { eyes.append(openness) }
+        }
 
         return ShotAnalysis(
             metrics: ShotMetrics(
@@ -34,17 +35,29 @@ public enum Analyzer {
         values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }
 
-    private static func eyeOpenness(_ landmarks: FaceObservation.Landmarks2D, imageSize: CGSize) -> Double {
-        let ratios = [landmarks.leftEye, landmarks.rightEye].map { eye in
-            aspectRatio(eye.pointsInImageCoordinates(imageSize, origin: .lowerLeft))
-        }
-        // The eye outline is roughly 0.3 as tall as wide when open, and below 0.12 when closed.
-        let ratio = (ratios[0] + ratios[1]) / 2
-        return min(1, max(0, (ratio - 0.12) / 0.16))
+    /// Measures a face on a crop of its own. In the whole image, Vision doesn't look for the eyes of a face lower than
+    /// about 8% of it, and returns an outline with all points in one spot instead.
+    private static func eyeOpenness(of face: CGRect, in image: CGImage) async -> Double? {
+        let side = 2 * max(face.width, face.height)
+        let area = CGRect(x: face.midX - side / 2, y: face.midY - side / 2, width: side, height: side).integral
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let crop = image.cropping(to: area),
+              let faces = try? await ImageRequestHandler(crop).perform(DetectFaceLandmarksRequest()) else { return nil }
+        // Someone else may be in the crop too.
+        let center = CGPoint(x: face.midX - area.minX, y: face.midY - area.minY)
+        guard let landmarks = faces.first(where: {
+            $0.boundingBox.toImageCoordinates(area.size, origin: .upperLeft).contains(center)
+        })?.landmarks,
+              let left = aspectRatio(landmarks.leftEye.pointsInImageCoordinates(area.size, origin: .upperLeft)),
+              let right = aspectRatio(landmarks.rightEye.pointsInImageCoordinates(area.size, origin: .upperLeft))
+        else { return nil }
+        // In real snapshots the outline is mostly 0.14 to 0.23 as tall as wide when open, and around 0.10 when closed.
+        return min(1, max(0, ((left + right) / 2 - 0.07) / 0.10))
     }
 
     /// Height over width of an eye outline, measured along the eye's own axis so head tilt doesn't matter.
-    static func aspectRatio(_ points: [CGPoint]) -> Double {
+    /// Nil when all points are in one spot, which means that Vision didn't find the eye.
+    static func aspectRatio(_ points: [CGPoint]) -> Double? {
         var width = 0.0
         var axis = CGVector(dx: 1, dy: 0)
         for a in points {
@@ -56,7 +69,7 @@ public enum Analyzer {
                 }
             }
         }
-        guard width > 0 else { return 0 }
+        guard width > 0 else { return nil }
         let offsets = points.map { $0.y * axis.dx - $0.x * axis.dy }
         return (offsets.max()! - offsets.min()!) / width
     }

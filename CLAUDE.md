@@ -69,6 +69,8 @@ Tests and app use separate scratch paths, so they can run in parallel.
   a stale highlight.
 - Raise `AnalysisCache.File.currentVersion` whenever `Analyzer` measures something differently.
 - New `Session` fields must be optional, or existing users' saved decisions fail to load.
+- Vision returns made-up eyes, all points in one spot, for a face lower than about 8% of the image. Measure eyes on a crop
+  around the face, as `Analyzer.eyeOpenness` does.
 - Vision feature print distances here: variants of one shot are mostly under 0.25, and different scenes start around
   0.30. That was measured on wallpapers, not real snapshots.
 
@@ -84,6 +86,7 @@ with `screencapture -l <window id>`.
 ## Not verified yet
 
 - Deleting through PhotoKit from the real library.
-- Eye-openness scoring on real faces; the thresholds in `Analyzer.eyeOpenness` are estimates.
+- How well the eye scoring finds closed eyes. The limits in `Analyzer.eyeOpenness` come from about 170 real faces, compared
+  with Core Image's blink detector, not with labels made by hand. Only 12 of those were closed, and it missed about half.
 - How PhotoKit deletes bursts. `PhotosLibrarySource.info` leaves out every photo with a `burstIdentifier` until that is
   known, both when scanning and when checking before deletion.

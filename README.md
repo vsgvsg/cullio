@@ -1,8 +1,13 @@
 # Cullio
 
-A macOS app that finds similar shots in your Apple Photos library, suggests the best one, shows them
-side by side, and deletes the ones you reject. It uses only Apple frameworks (SwiftUI, PhotoKit, Vision, Core Location)
-and runs on macOS 26 or later.
+**Your photos never leave your Mac.** Cullio is a private macOS app that finds similar shots in your Apple Photos
+library, suggests the best one, shows them side by side, and deletes the ones you reject.
+
+All the analysis runs on your Mac. There are no uploads, no account and no tracking, and the app has no network
+permission, so macOS blocks it from making connections itself. Only place names are looked up online: Apple's geocoder gets
+coordinates rounded to about 500 m, never a photo. See [Privacy](#privacy) for the details.
+
+It uses only Apple frameworks (SwiftUI, PhotoKit, Vision, Core Location) and runs on macOS 26 or later.
 
 ![Cullio comparing two shots of the same church, with the suggested best on the left](docs/screenshot.webp)
 
